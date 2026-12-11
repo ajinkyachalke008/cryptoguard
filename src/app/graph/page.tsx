@@ -276,23 +276,30 @@ function GraphContent() {
   const [loadingProgress, setLoadingProgress] = useState<number>(0)
   const [loadingLog, setLoadingLog] = useState<string>("eth_getBlockByNumber('latest')")
   const [currentSeed, setCurrentSeed] = useState<number | null>(null)
+  const [dataMode, setDataMode] = useState<"auto" | "synthetic">("auto")
   const simulationRef = useRef<any>(null)
   const nodePositionsRef = useRef<Map<string, { x: number; y: number }>>(new Map())
   const d3SelectionsRef = useRef<any>(null)
 
-  // ─── Fetch Graph Topology API (With Authentic Blockchain Query Timing) ────
-  const fetchGraphData = useCallback(async (addr: string, d: number, isFastDepthChange = false, explicitSeed?: number) => {
+  // ─── Fetch Graph Topology API (Live RPC First + Deterministic Fallback) ──
+  const fetchGraphData = useCallback(async (addr: string, d: number, isFastDepthChange = false, explicitSeed?: number, modeOverride?: "auto" | "synthetic") => {
     const seedToUse = explicitSeed !== undefined ? explicitSeed : currentSeed
     const seedQuery = seedToUse ? `&seed=${seedToUse}` : ""
+    const effectiveMode = modeOverride || dataMode
+    const modeQuery = `&mode=${effectiveMode}`
 
     if (isFastDepthChange) {
       // Immediate, zero-delay update for hop-depth slider navigation
       try {
-        const res = await fetch(`/api/graph?address=${encodeURIComponent(addr)}&depth=${d}${seedQuery}`)
+        const res = await fetch(`/api/graph?address=${encodeURIComponent(addr)}&depth=${d}${seedQuery}${modeQuery}`)
         if (!res.ok) throw new Error("Failed to fetch graph data")
         const data = await res.json()
         setGraphData(data)
-        if (data.seed) setCurrentSeed(data.seed)
+        if (data.provenance === "VERIFIED_ON_CHAIN") {
+          setCurrentSeed(null)
+        } else if (data.seed && effectiveMode === "synthetic") {
+          setCurrentSeed(data.seed)
+        }
         // Keep selectedNode if it still exists in the new depth
         setSelectedNode(prev => {
           if (!prev) return data.nodes?.[0] || null
@@ -310,11 +317,11 @@ function GraphContent() {
     setIsLoading(true)
     nodePositionsRef.current.clear()
     setLoadingProgress(18)
-    setLoadingStage("Resolving multi-hop counterparty topology & liquidity clusters...")
-    setLoadingLog(`[GRAPH] Projecting BFS topology (target: ${addr.slice(0, 10)}…, depth: ${d})`)
+    setLoadingStage(effectiveMode === "synthetic" ? "Synthesizing asymmetric forensic motif topology..." : "Querying EVM asset transfers & reconstructing counterparty clusters...")
+    setLoadingLog(effectiveMode === "synthetic" ? `[GRAPH] Generating BFS scenario (target: ${addr.slice(0, 10)}…, depth: ${d})` : `[RPC] alchemy_getAssetTransfers(address: ${addr.slice(0, 10)}…, depth: ${d})`)
 
     // Start background network fetch concurrently
-    const networkPromise = fetch(`/api/graph?address=${encodeURIComponent(addr)}&depth=${d}${seedQuery}`)
+    const networkPromise = fetch(`/api/graph?address=${encodeURIComponent(addr)}&depth=${d}${seedQuery}${modeQuery}`)
       .then(res => {
         if (!res.ok) throw new Error("Failed to fetch graph data")
         return res.json()
@@ -345,7 +352,11 @@ function GraphContent() {
       await new Promise(resolve => setTimeout(resolve, 180))
 
       setGraphData(data)
-      if (data.seed) setCurrentSeed(data.seed)
+      if (data.provenance === "VERIFIED_ON_CHAIN") {
+        setCurrentSeed(null)
+      } else if (data.seed && effectiveMode === "synthetic") {
+        setCurrentSeed(data.seed)
+      }
       if (data.nodes && data.nodes.length > 0) {
         setSelectedNode(data.nodes[0])
       }
@@ -358,7 +369,7 @@ function GraphContent() {
       setIsLoading(false)
       setLoadingProgress(0)
     }
-  }, [currentSeed])
+  }, [currentSeed, dataMode])
 
   const handleExplore = (targetAddr?: string) => {
     const addr = (targetAddr || address).trim()
@@ -366,8 +377,9 @@ function GraphContent() {
       toast.error("Please enter a wallet address or transaction ID")
       return
     }
+    setCurrentSeed(null)
     setAddress(addr)
-    fetchGraphData(addr, depth[0])
+    fetchGraphData(addr, depth[0], false, undefined, dataMode)
   }
 
   // 🎲 Randomize Unique Scenario Permutation
@@ -375,11 +387,12 @@ function GraphContent() {
     const allPresets = PRESET_GROUPS.flatMap(g => g.presets)
     const randomPreset = allPresets[Math.floor(Math.random() * allPresets.length)]
     const newSeed = Math.floor(Math.random() * 899999) + 100000
+    setDataMode("synthetic")
     setCurrentSeed(newSeed)
     setAddress(randomPreset.address)
-    const randomDepth = Math.floor(Math.random() * 3) + 2
+    const randomDepth = Math.floor(Math.random() * 2) + 4
     setDepth([randomDepth])
-    fetchGraphData(randomPreset.address, randomDepth, false, newSeed)
+    fetchGraphData(randomPreset.address, randomDepth, false, newSeed, "synthetic")
     toast.success(`Generated permutation: ${randomPreset.label}`)
   }
 
@@ -711,27 +724,37 @@ function GraphContent() {
         .force("collide", d3.forceCollide().radius(26))
     } else {
       // ═══════════════════════════════════════════════════════════
-      // DYNAMIC TOPOLOGICAL CONSTELLATION (NO FIXED TEMPLATE)
-      // Discovers organic chains, branches, convergences & clusters
+      // ASYMMETRIC COMMUNITY-DRIVEN CONSTELLATION LAYOUT
+      // Clusters nodes around off-center structural gravity pockets
+      // (peel chains, CEX lobes, bridge subgraphs) instead of a
+      // symmetrical circular wheel.
       // ═══════════════════════════════════════════════════════════
       const cx = width / 2
       const cy = height / 2
 
-      // Build adjacency graph
       const adjMap = new Map<string, string[]>()
-      nodesCopy.forEach(n => adjMap.set(n.id, []))
+      const degreeMap = new Map<string, number>()
+      nodesCopy.forEach(n => {
+        adjMap.set(n.id, [])
+        degreeMap.set(n.id, 0)
+      })
       linksCopy.forEach(l => {
         const sId = typeof l.source === "object" ? (l.source as any).id : l.source
         const tId = typeof l.target === "object" ? (l.target as any).id : l.target
-        if (adjMap.has(sId)) adjMap.get(sId)!.push(tId)
-        if (adjMap.has(tId)) adjMap.get(tId)!.push(sId)
+        if (adjMap.has(sId)) {
+          adjMap.get(sId)!.push(tId)
+          degreeMap.set(sId, (degreeMap.get(sId) || 0) + 1)
+        }
+        if (adjMap.has(tId)) {
+          adjMap.get(tId)!.push(sId)
+          degreeMap.set(tId, (degreeMap.get(tId) || 0) + 1)
+        }
       })
 
-      // Target anchor node
       const targetNode = nodesCopy.find(n => n.nodeType === "target") || nodesCopy[0]
       const targetId = targetNode?.id || ""
 
-      // BFS Distance & Branch Discovery from Target
+      // BFS Distance & Branch Sector Discovery
       const distFromTarget = new Map<string, number>()
       const branchRoot = new Map<string, string>()
       distFromTarget.set(targetId, 0)
@@ -740,8 +763,9 @@ function GraphContent() {
       const hop1Neighbors = adjMap.get(targetId) || []
       hop1Neighbors.forEach(hId => branchRoot.set(hId, hId))
 
-      while (queue.length > 0) {
-        const curr = queue.shift()!
+      let qHead = 0
+      while (qHead < queue.length) {
+        const curr = queue[qHead++]
         const d = distFromTarget.get(curr)!
         for (const nb of adjMap.get(curr) || []) {
           if (!distFromTarget.has(nb)) {
@@ -753,17 +777,32 @@ function GraphContent() {
         }
       }
 
-      // Dynamic branch angle mapping (varies per seed/address so layout is never locked)
-      const uniqueRoots = Array.from(new Set(Array.from(branchRoot.values())))
-      const rootAngles = new Map<string, number>()
-      const baseRotation = (((address.charCodeAt(2) || 1) * 37) % 360) * (Math.PI / 180)
-
-      uniqueRoots.forEach((rootId, i) => {
-        const angle = baseRotation + (i / Math.max(1, uniqueRoots.length)) * 2 * Math.PI
-        rootAngles.set(rootId, angle)
+      // Compute cluster size per branch root to drive asymmetric lobe distances
+      const branchSizes = new Map<string, number>()
+      branchRoot.forEach((rootId) => {
+        branchSizes.set(rootId, (branchSizes.get(rootId) || 0) + 1)
       })
 
-      // Organic initial seeding based on topological hop depth
+      const uniqueRoots = Array.from(new Set(Array.from(branchRoot.values())))
+      const clusterCenters = new Map<string, { x: number; y: number; angle: number }>()
+      const baseRotation = (((address.charCodeAt(2) || 1) * 41) % 360) * (Math.PI / 180)
+
+      uniqueRoots.forEach((rootId, i) => {
+        const hash = rootId.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0)
+        // Organic non-uniform angle jitter prevents stiff geometric spokes
+        const angleJitter = ((hash % 23) - 11) * 0.035
+        const angle = baseRotation + (i / Math.max(1, uniqueRoots.length)) * 2 * Math.PI + angleJitter
+        const clusterSz = branchSizes.get(rootId) || 2
+        // Larger sub-communities pull further out into distinct spatial lobes
+        const lobeDist = 90 + Math.min(155, clusterSz * 11) + (hash % 45)
+        clusterCenters.set(rootId, {
+          x: cx + lobeDist * Math.cos(angle),
+          y: cy + lobeDist * Math.sin(angle),
+          angle
+        })
+      })
+
+      // Seed positions around their respective community centroid (or center for target)
       nodesCopy.forEach(n => {
         const cached = nodePositionsRef.current.get(n.id)
         if (cached) {
@@ -772,49 +811,64 @@ function GraphContent() {
           return
         }
         if (n.id === targetId) {
-          n.x = cx + (Math.sin(n.address?.length || 1) * 6)
-          n.y = cy + (Math.cos(n.address?.length || 1) * 6)
+          n.x = cx - 20 + ((address.charCodeAt(3) || 5) % 40)
+          n.y = cy - 15 + ((address.charCodeAt(5) || 7) % 30)
           return
         }
         const hops = distFromTarget.get(n.id) || (n.layer || 2)
         const root = branchRoot.get(n.id) || uniqueRoots[0] || ""
-        const bAngle = rootAngles.get(root) ?? (Math.PI / 4)
-        const addrCode = n.address ? n.address.charCodeAt(4) + n.address.charCodeAt(6) : 13
-        const jitter = Math.sin(addrCode * 3 + hops * 1.9) * 0.55
-        const nodeAngle = bAngle + jitter
-        const radialDist = 48 + hops * 56 + (Math.cos(addrCode * 5) * 28)
+        const center = clusterCenters.get(root) || { x: cx, y: cy, angle: Math.PI / 4 }
+        const addrCode = n.address ? n.address.charCodeAt(4) * 7 + n.address.charCodeAt(6) * 13 : 17
+        const localAngle = center.angle + Math.sin(addrCode + hops * 2.1) * 1.35
+        const localSpread = (hops - 1) * 34 + (addrCode % 42)
 
-        n.x = cx + radialDist * Math.cos(nodeAngle)
-        n.y = cy + radialDist * Math.sin(nodeAngle)
+        n.x = center.x + localSpread * Math.cos(localAngle)
+        n.y = center.y + localSpread * Math.sin(localAngle)
       })
 
-      // Stage and relationship aware link distances for crisp intricate clustering
+      // Volume & structural motif aware edge lengths
       const getLinkDist = (l: any) => {
         const stage = l.stage || ""
         const val = l.value || 0
-        if (stage === "core") return val > 80000 ? 48 : 58
-        if (stage === "peel") return 42
-        if (stage === "anonymize") return 56
-        if (stage === "ingress") return 64
-        if (stage === "egress") return 72
-        return 54
+        if (stage === "peel") return 38 // Tight sequential peeling spines
+        if (stage === "core") return val > 100000 ? 46 : 58
+        if (stage === "anonymize") return 50 // Tight mixer/wash ring
+        if (stage === "ingress") return 68
+        if (stage === "egress") return 76
+        return val > 50000 ? 48 : 66
+      }
+
+      const getLinkStrength = (l: any) => {
+        const stage = l.stage || ""
+        if (stage === "peel" || stage === "anonymize") return 0.72
+        if ((l.value || 0) > 80000) return 0.65
+        return 0.42
       }
 
       simulation = d3.forceSimulation(nodesCopy as any)
-        .force("link", d3.forceLink(linksCopy).id((d: any) => d.id).distance(getLinkDist).strength(0.55))
+        .force("link", d3.forceLink(linksCopy).id((d: any) => d.id).distance(getLinkDist).strength(getLinkStrength))
         .force("charge", d3.forceManyBody().strength((d: any) => {
+          const deg = degreeMap.get(d.id) || 1
           const m = getNodeMetrics(d)
-          if (d.nodeType === "target") return -320
-          if (m.priority === 2) return -185
-          if (m.isSatellite) return -48
-          if (d.volume > 40000) return -125
-          return -75
+          if (d.nodeType === "target") return -380
+          if (deg >= 6 || m.priority === 2) return -220
+          if (m.isSatellite) return -42
+          return -75 - Math.min(80, deg * 8)
         }))
-        .force("collide", d3.forceCollide().radius((d: any) => getNodeMetrics(d).halo + 7).strength(0.82))
-        .force("x", d3.forceX(cx).strength(0.055))
-        .force("y", d3.forceY(cy).strength(0.055))
+        .force("collide", d3.forceCollide().radius((d: any) => getNodeMetrics(d).halo + 6).strength(0.84))
+        // Pull each node gently toward its own community lobe centroid instead of canvas center!
+        .force("x", d3.forceX((d: any) => {
+          if (d.id === targetId) return cx
+          const root = branchRoot.get(d.id)
+          return (root && clusterCenters.get(root)?.x) || cx
+        }).strength((d: any) => (d.id === targetId ? 0.14 : 0.075)))
+        .force("y", d3.forceY((d: any) => {
+          if (d.id === targetId) return cy
+          const root = branchRoot.get(d.id)
+          return (root && clusterCenters.get(root)?.y) || cy
+        }).strength((d: any) => (d.id === targetId ? 0.14 : 0.075)))
         .alphaDecay(0.022)
-        .velocityDecay(0.34)
+        .velocityDecay(0.35)
     }
 
     simulationRef.current = simulation
@@ -1118,52 +1172,44 @@ function GraphContent() {
     // Level 3: Normal Nodes (NO PERMANENT TEXT, revealed on hover/click)
     // ═══════════════════════════════════════════════════════════════
 
-    // Level 1: Filter exactly ONE primary anchor node per distinct logical entity
-    const getUniqueMajorCalloutNodes = (nodes: any[]) => {
-      const chosen = new Map<string, any>()
-      nodes.forEach(n => {
-        const t = n.nodeType || ""
-        if (t === "target") return
-        let key = ""
-        if (t === "mixer" || t === "sanctioned_pool") key = "mixer"
-        else if (t === "cex" || t === "otc_broker") key = "cex"
-        else if (t === "bridge") key = "bridge"
-        else if (t === "defi" || t === "flash_loan_pool") key = "defi"
-        else if (t === "cold_wallet" && n.volume > 30000) key = "cashout"
+    // Level 1: Rank top real hubs by degree & volume (no hardcoded fake brand names)
+    const linkDegree = new Map<string, number>()
+    linksCopy.forEach(l => {
+      const s = typeof l.source === "object" ? (l.source as any).id : l.source
+      const t = typeof l.target === "object" ? (l.target as any).id : l.target
+      linkDegree.set(s, (linkDegree.get(s) || 0) + 1)
+      linkDegree.set(t, (linkDegree.get(t) || 0) + 1)
+    })
 
-        if (key) {
-          const existing = chosen.get(key)
-          if (!existing || n.volume > existing.volume) {
-            chosen.set(key, n)
-          }
-        }
-      })
-      return Array.from(chosen.values())
+    const getUniqueMajorCalloutNodes = (nodes: any[]) => {
+      return nodes
+        .filter(n => n.nodeType !== "target" && !getNodeMetrics(n).isSatellite)
+        .map(n => {
+          const deg = linkDegree.get(n.id) || 1
+          const isNamed = n.label && !n.label.startsWith("0x")
+          const score = deg * 25 + Math.log10(Math.max(10, n.volume)) * 12 + (isNamed ? 20 : 0)
+          return { node: n, score }
+        })
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 4)
+        .map(item => item.node)
     }
 
     const calloutLayer = g.append("g").attr("class", "callouts-layer")
     const calloutHubs = getUniqueMajorCalloutNodes(nodesCopy)
     const calloutNodeIds = new Set(calloutHubs.map(h => h.id))
 
-    const getCalloutMeta = (d: any, allNodes: any[]) => {
-      const t = d.nodeType || ""
-      const volStr = `$${(d.volume / 1000).toFixed(0)}K`
+    const getCalloutMeta = (d: any) => {
+      const volStr = d.volume >= 1000000
+        ? `$${(d.volume / 1000000).toFixed(1)}M`
+        : d.volume >= 1000
+        ? `$${(d.volume / 1000).toFixed(0)}K`
+        : `$${Math.round(d.volume || 0)}`
       const txStr = `${d.transactionCount || 1} tx`
-
-      if (t === "mixer" || t === "sanctioned_pool") {
-        return { name: "Tornado Cash", stats: `${volStr} · ${txStr}`, color: "#f43f5e" }
-      }
-      if (t === "cex" || t === "otc_broker") {
-        return { name: "Binance", stats: `${volStr} · ${txStr}`, color: "#fbbf24" }
-      }
-      if (t === "bridge") {
-        return { name: "Stargate", stats: `${volStr} · ${txStr}`, color: "#c084fc" }
-      }
-      if (t === "defi" || t === "flash_loan_pool") {
-        return { name: "Uniswap V3", stats: `${volStr} · ${txStr}`, color: "#38bdf8" }
-      }
-      const clusterCount = allNodes.filter(n => n.nodeType === "cold_wallet").length || 3
-      return { name: "Cash-Out", stats: `${volStr} · ${clusterCount} wallets`, color: "#34d399" }
+      const rawName = (d.label || `${d.address.slice(0, 6)}…${d.address.slice(-4)}`).split("(")[0].trim()
+      const name = rawName.length > 18 ? `${rawName.slice(0, 17)}…` : rawName
+      const color = d.visualColor || nodeTypeColors[d.nodeType || ""] || "#38bdf8"
+      return { name, stats: `${volStr} · ${txStr}`, color }
     }
 
     const calloutG = calloutLayer.selectAll("g.callout-badge")
@@ -1179,7 +1225,7 @@ function GraphContent() {
     // Level 1: Compact 2-line Callouts with Dynamic Outward Quadrant Placement
     calloutG.each(function(this: any, d: any) {
       const el = d3.select(this)
-      const meta = getCalloutMeta(d, nodesCopy)
+      const meta = getCalloutMeta(d)
       const boxW = 112
       const boxH = 34
 
@@ -1629,11 +1675,36 @@ function GraphContent() {
             </p>
           </div>
 
-          {/* QUICK PRESETS & RANDOMIZE BUTTONS */}
-          <div className="flex items-center gap-2">
+          {/* QUICK PRESETS, MODE & RANDOMIZE BUTTONS */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center bg-black/80 border border-white/15 rounded-lg p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => {
+                  setDataMode("auto")
+                  setCurrentSeed(null)
+                  fetchGraphData(address, depth[0], false, undefined, "auto")
+                }}
+                className={`px-2.5 py-1 rounded-md font-semibold transition-all ${dataMode === "auto" ? "bg-cyan-500 text-black" : "text-gray-400 hover:text-white"}`}
+              >
+                Live RPC
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDataMode("synthetic")
+                  fetchGraphData(address, depth[0], false, undefined, "synthetic")
+                }}
+                className={`px-2.5 py-1 rounded-md font-semibold transition-all ${dataMode === "synthetic" ? "bg-yellow-500 text-black" : "text-gray-400 hover:text-white"}`}
+              >
+                Scenarios
+              </button>
+            </div>
+
             <Select onValueChange={(val) => {
+              setCurrentSeed(null)
               setAddress(val)
-              fetchGraphData(val, depth[0])
+              fetchGraphData(val, depth[0], false, undefined, dataMode)
             }}>
               <SelectTrigger className="w-[320px] bg-black/80 border-yellow-500/30 text-xs text-yellow-300">
                 <SelectValue placeholder="⚡ Select 24+ Forensic Scenarios" />

@@ -69,6 +69,26 @@ export interface ContractInfo {
   provider?: string;
 }
 
+export interface OnChainTransfer {
+  hash: string;
+  from: string;
+  to: string;
+  value: number;
+  asset: string;
+  category: string;
+  blockNumber: number;
+  timestamp: string;
+  direction: 'inbound' | 'outbound';
+}
+
+export interface AssetTransfersResult {
+  address: string;
+  chain: string;
+  transfers: OnChainTransfer[];
+  evidenceStatus: 'VERIFIED_ON_CHAIN';
+  provider: string;
+}
+
 const EVM_CHAIN_MAP: Record<string, string> = {
   eth: 'eth',
   ethereum: 'eth',
@@ -342,6 +362,100 @@ class Web3Service {
     } catch (error) {
       logger.error('Error resolving contract info', error);
       throw new Error(`Failed to resolve contract info: ${(error as Error).message}`);
+    }
+  }
+
+  hasLiveRpc(chain: string = 'eth'): boolean {
+    return this.getAlchemyUrl(chain) !== null;
+  }
+
+  /**
+   * Fetch genuine inbound & outbound asset transfers for an EVM address using Alchemy JSON-RPC.
+   * Returns null when no RPC key is configured or the provider is unavailable.
+   */
+  async getAssetTransfers(
+    address: string,
+    chain: string = 'eth',
+    maxPerDirection: number = 25
+  ): Promise<AssetTransfersResult | null> {
+    if (!ethers.isAddress(address)) {
+      return null;
+    }
+
+    const normalizedAddress = address.toLowerCase();
+    const normalizedChain = chain.toLowerCase().trim();
+    if (!this.getAlchemyUrl(normalizedChain)) {
+      return null;
+    }
+
+    const hexLimit = `0x${Math.max(1, Math.min(100, maxPerDirection)).toString(16)}`;
+    const categories = ['external', 'erc20', 'erc721'];
+
+    try {
+      const [outboundRes, inboundRes] = await Promise.all([
+        this.rpcCall(normalizedChain, 'alchemy_getAssetTransfers', [{
+          fromAddress: normalizedAddress,
+          category: categories,
+          withMetadata: true,
+          excludeZeroValue: true,
+          order: 'desc',
+          maxCount: hexLimit
+        }]),
+        this.rpcCall(normalizedChain, 'alchemy_getAssetTransfers', [{
+          toAddress: normalizedAddress,
+          category: categories,
+          withMetadata: true,
+          excludeZeroValue: true,
+          order: 'desc',
+          maxCount: hexLimit
+        }])
+      ]);
+
+      if (!outboundRes && !inboundRes) {
+        return null;
+      }
+
+      const normalizeTransfer = (raw: any, direction: 'inbound' | 'outbound'): OnChainTransfer | null => {
+        const from = (raw?.from || '').toLowerCase();
+        const to = (raw?.to || '').toLowerCase();
+        const hash = (raw?.hash || '').toLowerCase();
+        if (!from || !to || !hash) return null;
+
+        const blockNumber = raw?.blockNum ? parseInt(raw.blockNum, 16) : 0;
+        const val = typeof raw?.value === 'number' ? raw.value : parseFloat(raw?.value || '0');
+        return {
+          hash,
+          from,
+          to,
+          value: Number.isFinite(val) ? val : 0,
+          asset: (raw?.asset || this.getChainSymbol(normalizedChain)).toUpperCase(),
+          category: raw?.category || 'external',
+          blockNumber: Number.isFinite(blockNumber) ? blockNumber : 0,
+          timestamp: raw?.metadata?.blockTimestamp || new Date().toISOString(),
+          direction
+        };
+      };
+
+      const combined: OnChainTransfer[] = [];
+      for (const raw of outboundRes?.transfers || []) {
+        const t = normalizeTransfer(raw, 'outbound');
+        if (t) combined.push(t);
+      }
+      for (const raw of inboundRes?.transfers || []) {
+        const t = normalizeTransfer(raw, 'inbound');
+        if (t) combined.push(t);
+      }
+
+      return {
+        address: normalizedAddress,
+        chain: normalizedChain,
+        transfers: combined,
+        evidenceStatus: 'VERIFIED_ON_CHAIN',
+        provider: 'Alchemy JSON-RPC'
+      };
+    } catch (err) {
+      logger.warn('Failed to fetch live asset transfers', err);
+      return null;
     }
   }
 

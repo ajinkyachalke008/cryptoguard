@@ -70,8 +70,8 @@ export interface CanonicalAccount {
   firstSeen: string; // ISO 8601
   lastSeen: string; // ISO 8601
   heuristicFlags: string[];
-  evidenceStatus: "SIMULATED_FORENSIC_CASE";
-  visualColor?: string; // Deterministic Yellow/Green/Red/Blue forensic identity
+  evidenceStatus: "VERIFIED_ON_CHAIN" | "SIMULATED_FORENSIC_CASE";
+  visualColor?: string;
 }
 
 export interface CanonicalTransaction {
@@ -96,7 +96,7 @@ export interface CanonicalTransaction {
   forensicNotes: string;
   relatedTxIds: string[];
   caseId: string;
-  evidenceStatus: "SIMULATED_FORENSIC_CASE";
+  evidenceStatus: "VERIFIED_ON_CHAIN" | "SIMULATED_FORENSIC_CASE";
 }
 
 export interface ForensicActionPlan {
@@ -183,7 +183,7 @@ export interface ProjectedGraphData {
   caseId: string;
   seed: number;
   generationVersion: string;
-  provenance: "SIMULATED_FORENSIC_CASE";
+  provenance: "VERIFIED_ON_CHAIN" | "SIMULATED_FORENSIC_CASE";
   scenarioId: string;
   nodes: GraphNode[];
   links: GraphLink[];
@@ -192,6 +192,15 @@ export interface ProjectedGraphData {
   target: CanonicalAccount;
   allTransactions: CanonicalTransaction[];
 }
+
+export const GRAPH_SPECTRUM_WINGS: string[][] = [
+  ["#6366f1", "#7c3aed", "#8b5cf6", "#a855f7"], // Indigo / Violet
+  ["#c026d3", "#d946ef", "#ec4899", "#db2777"], // Magenta / Fuchsia / Pink
+  ["#e11d48", "#f43f5e", "#ef4444", "#fb7185"], // Crimson / Rose / Scarlet
+  ["#f97316", "#f59e0b", "#eab308", "#fbbf24"], // Tangerine / Amber / Gold
+  ["#84cc16", "#22c55e", "#10b981", "#34d399"], // Lime / Green / Emerald
+  ["#14b8a6", "#06b6d4", "#0ea5e9", "#2563eb"], // Teal / Cyan / Azure
+];
 
 // ═════════════════════════════════════════════════════════════════════════════
 // 2. GLOBAL REGISTRY FOR CROSS-SURFACE CANONICAL CONSISTENCY
@@ -3205,111 +3214,126 @@ export function generateSyntheticCase(options: GenerateCaseOptions): CanonicalFo
   }
 
   // ═════════════════════════════════════════════════════════════════════════
-  // HIGH-DENSITY CONSTELLATION MESH & OUTER SATELLITE RING EXPANSION
-  // Creates dense inner cross-links + radiating satellite nodes matching
-  // institutional multi-cluster threat graphs (Depth 4–5: 75–90+ nodes).
+  // REALISTIC ASYMMETRIC BLOCKCHAIN STRUCTURAL MOTIFS
+  // Replaces uniform grid connections with real forensic topologies:
+  // 1) Linear sequential Peeling Chain + off-shoot stash vaults
+  // 2) High-degree Exchange / AMM Fan-Out/Fan-In Cluster Lobe
+  // 3) Closed Wash/Mixer Ring Cycle
+  // 4) Sparse peripheral outer leaf wallets
   // ═════════════════════════════════════════════════════════════════════════
-  const connectMeshPairs = (poolA: CanonicalAccount[], poolB: CanonicalAccount[], maxPairs: number, stage: FlowStage, label: string, reason: string) => {
-    const count = Math.min(maxPairs, poolA.length, poolB.length);
-    for (let i = 0; i < count; i++) {
-      const a = poolA[(i * 2 + seed) % poolA.length];
-      const b = poolB[(i * 3 + 1) % poolB.length];
-      if (a && b && a.address.toLowerCase() !== b.address.toLowerCase()) {
-        const amt = parseFloat((baseTokenAmount * (0.008 + prng() * 0.025)).toFixed(6));
-        createTx(a, b, amt, stage, label, reason, 8 + i * 5);
-      }
-    }
+  const makeLeafAcc = (offset: number, role: string, type: NodeType, tag: string, layer: number, parent: CanonicalAccount, riskScale = 0.8): CanonicalAccount => {
+    const addr = generateRealisticAddress(seed, offset, chain);
+    const risk = Math.max(10, Math.min(98, Math.round(parent.riskScore * riskScale + prng() * 15)));
+    const acc: CanonicalAccount = {
+      id: addr,
+      address: addr,
+      label: `${role} #${offset % 100}`,
+      nodeType: type,
+      riskScore: risk,
+      riskLevel: getRiskLevelFromScore(risk),
+      volume: Math.floor(baseUSD * (0.005 + prng() * 0.04)),
+      transactionCount: Math.floor(1 + prng() * 16),
+      country: parent.country,
+      countryCode: parent.countryCode,
+      behavioralTag: tag,
+      entityRole: role,
+      nodeExplanation: `Structural motif entity anchored via ${parent.label}.`,
+      layer,
+      firstSeen: new Date(baseTimestampMs + layer * 1800000).toISOString(),
+      lastSeen: new Date(nowMs).toISOString(),
+      heuristicFlags: [`MOTIF_L${layer}`],
+      evidenceStatus: "SIMULATED_FORENSIC_CASE"
+    };
+    addAccount(acc);
+    return acc;
   };
 
-  // Intra-layer cross-mesh triangulation (preserves BFS hop distances >= 2)
-  connectMeshPairs(d2Nodes, d2Nodes, 6, "anonymize", "Inter-Relay Liquidity Bridge", "Cross-cluster liquidity rebalancing");
-  connectMeshPairs(d3Nodes, d3Nodes, 12, "peel", "Multi-Hop Split Mesh", "Parallel peel remainder cross-routing");
-  connectMeshPairs(d4Nodes, d4Nodes, 12, "peel", "Sybil Cluster Synchronization", "Synchronized batch wallet settlement");
-  connectMeshPairs(d3Nodes, d4Nodes, 10, "peel", "Layered Transit Mesh", "Cross-branch obfuscation relay");
-  connectMeshPairs(createdD5, createdD5, 6, "egress", "Exit Pool Consolidation", "Cross-custody reserve balancing");
+  // Motif 1: Snaking 5-step Sequential Peeling Chain with side cold-stash pockets (anchored at D2 -> D3..D5)
+  if (d2Nodes.length > 0) {
+    let peelPrev = d2Nodes[0];
+    let peelAmt = baseTokenAmount * 0.12;
+    for (let step = 1; step <= 5; step++) {
+      const peelNext = makeLeafAcc(9100 + step, `Peel Spine Hop`, "peel_hop", "Sequential Peel Relay", Math.min(5, step + 2), peelPrev, 0.92);
+      createTx(peelPrev, peelNext, parseFloat((peelAmt * 0.84).toFixed(6)), "peel", "Sequential Peel Split (84%)", `Peel chain spine step #${step}`, 14 + step * 6);
 
-  // Peripheral Satellite Nodes radiating from Hop 2, Hop 3, Hop 4 (placed at Hop 3–5)
-  const satelliteArchetypes: Array<{ role: string; type: NodeType; tag: string; flag: string }> = [
-    { role: "Ephemeral Burner Relay", type: "peel_hop", tag: "Single-Use Burner EOA", flag: "BURNER_RELAY" },
-    { role: "Micro Liquidity Splitter", type: "sybil_node", tag: "Automated Splitter Node", flag: "MICRO_SPLITTER" },
-    { role: "Off-Ramp Mule Wallet", type: "cold_wallet", tag: "Peripheral Mule Address", flag: "MULE_EXIT" },
-    { role: "DEX Aggregator Sub-Router", type: "defi", tag: "Swap Route Leaf", flag: "DEX_SUBROUTE" },
-    { role: "RPC Relayer Fee Sponsor", type: "contract", tag: "Gas Station Contract", flag: "FEE_SPONSOR" },
-    { role: "Cross-Chain Messenger", type: "bridge", tag: "Bridge Endpoint Leaf", flag: "BRIDGE_LEAF" },
-    { role: "OTC Escrow Counterparty", type: "otc_broker", tag: "Bilateral Escrow Leaf", flag: "OTC_LEAF" },
-    { role: "Validator MEV Endpoint", type: "validator", tag: "Block Builder Leaf", flag: "MEV_LEAF" }
-  ];
+      // Side offshoot stash retention wallet (16% peeled off)
+      const stash = makeLeafAcc(9150 + step, `Peeled Cold Stash`, "cold_wallet", "Unhosted Remainder Stash", Math.min(5, step + 2), peelPrev, 0.85);
+      createTx(peelPrev, stash, parseFloat((peelAmt * 0.16).toFixed(6)), "egress", "Peeled Remainder Isolation (16%)", `Siphoned remainder at step #${step}`, 16 + step * 6);
 
-  const parentPools: Array<{ pool: CanonicalAccount[]; layer: number; stage: FlowStage; count: number; offset: number }> = [
-    { pool: d2Nodes, layer: 3, stage: "anonymize", count: 10, offset: 9100 },
-    { pool: d3Nodes, layer: 4, stage: "peel", count: 14, offset: 9300 },
-    { pool: d4Nodes, layer: 5, stage: "egress", count: 14, offset: 9500 }
-  ];
-
-  const createdSatellites: CanonicalAccount[] = [];
-  parentPools.forEach(({ pool, layer, stage, count, offset }) => {
-    if (pool.length === 0) return;
-    const tierSats: CanonicalAccount[] = [];
-    for (let i = 0; i < count; i++) {
-      const parent = pool[(i + seed) % pool.length];
-      const meta = satelliteArchetypes[(i + seed) % satelliteArchetypes.length];
-      const satAddr = generateRealisticAddress(seed, offset + i, chain);
-      const satRisk = Math.max(12, Math.min(96, Math.round(parent.riskScore * (0.65 + prng() * 0.4))));
-      const satVol = Math.floor(baseUSD * (0.004 + prng() * 0.028));
-      const satAcc: CanonicalAccount = {
-        id: satAddr,
-        address: satAddr,
-        label: `${meta.role} #${offset - 9000 + i}`,
-        nodeType: meta.type,
-        riskScore: satRisk,
-        riskLevel: getRiskLevelFromScore(satRisk),
-        volume: satVol,
-        transactionCount: Math.floor(1 + prng() * 14),
-        country: parent.country,
-        countryCode: parent.countryCode,
-        behavioralTag: meta.tag,
-        entityRole: meta.role,
-        nodeExplanation: `Peripheral constellation node connected to ${parent.label}.`,
-        layer,
-        firstSeen: new Date(baseTimestampMs + layer * 1800000).toISOString(),
-        lastSeen: new Date(nowMs).toISOString(),
-        heuristicFlags: [meta.flag, `SATELLITE_L${layer}`],
-        evidenceStatus: "SIMULATED_FORENSIC_CASE"
-      };
-      addAccount(satAcc);
-      tierSats.push(satAcc);
-      createdSatellites.push(satAcc);
-      const txAmt = parseFloat((baseTokenAmount * (0.003 + prng() * 0.015)).toFixed(6));
-      createTx(parent, satAcc, txAmt, stage, `${meta.role} Transfer`, `Peripheral branch distribution`, 15 + i * 4);
+      peelPrev = peelNext;
+      peelAmt *= 0.84;
     }
+  }
 
-    // Subtle outer constellation filaments between neighboring satellites
-    for (let i = 0; i < tierSats.length; i += 2) {
-      const next = tierSats[(i + 1) % tierSats.length];
-      if (tierSats[i] && next && tierSats[i].address !== next.address) {
-        const amt = parseFloat((baseTokenAmount * 0.004).toFixed(6));
-        createTx(tierSats[i], next, amt, stage, "Peripheral Mesh Filament", "Secondary satellite hop correlation", 12);
+  // Motif 2: Asymmetric Hub-and-Spoke Exchange / Liquidity Lobe (15 counter-wallets around a CEX/DeFi hub)
+  const cexOrDefiHub = accounts.find(a => a.nodeType === "cex" || a.nodeType === "defi") || d2Nodes[1] || d2Nodes[0];
+  if (cexOrDefiHub) {
+    const hubRingNodes: CanonicalAccount[] = [];
+    for (let i = 0; i < 14; i++) {
+      const isInflow = i % 2 === 0;
+      const spoke = makeLeafAcc(9300 + i, isInflow ? "Retail Depositor EOA" : "Liquidity Withdrawal EOA", isInflow ? "sybil_node" : "cold_wallet", isInflow ? "Cluster Depositor" : "Cluster Withdraw", 4, cexOrDefiHub, 0.65);
+      hubRingNodes.push(spoke);
+      const txAmt = parseFloat((baseTokenAmount * (0.006 + prng() * 0.022)).toFixed(6));
+      if (isInflow) {
+        createTx(spoke, cexOrDefiHub, txAmt, "ingress", "Exchange Inflow Cluster", "Depositor batch settlement", 10 + i * 3);
+      } else {
+        createTx(cexOrDefiHub, spoke, txAmt, "egress", "Exchange Withdrawal Fan-Out", "Payout dispersal to cold wallet", 18 + i * 4);
       }
     }
+    // Two organic co-spend links inside the exchange cluster (realistic UTXO/account clustering)
+    if (hubRingNodes.length >= 6) {
+      createTx(hubRingNodes[0], hubRingNodes[2], parseFloat((baseTokenAmount * 0.005).toFixed(6)), "core", "Co-Spend Cluster Consolidation", "Shared gas funder correlation", 22);
+      createTx(hubRingNodes[1], hubRingNodes[3], parseFloat((baseTokenAmount * 0.004).toFixed(6)), "egress", "Post-Withdrawal Consolidation", "Secondary sweep", 28);
+    }
+  }
+
+  // Motif 3: Tight Cyclic Wash / Anonymity Ring (5 nodes in closed loop anchored at a Mixer/Bridge node)
+  const mixerOrBridge = accounts.find(a => a.nodeType === "mixer" || a.nodeType === "bridge") || d3Nodes[0];
+  if (mixerOrBridge) {
+    const ringNodes: CanonicalAccount[] = [];
+    for (let i = 0; i < 6; i++) {
+      const rn = makeLeafAcc(9500 + i, "Cyclic Tumbler Node", "sybil_node", "Circular Layering Node", 4, mixerOrBridge, 0.95);
+      ringNodes.push(rn);
+    }
+    createTx(mixerOrBridge, ringNodes[0], parseFloat((baseTokenAmount * 0.05).toFixed(6)), "anonymize", "Cycle Entry Deposit", "Ring obfuscation entry", 12);
+    for (let i = 0; i < ringNodes.length; i++) {
+      const next = ringNodes[(i + 1) % ringNodes.length];
+      createTx(ringNodes[i], next, parseFloat((baseTokenAmount * 0.045).toFixed(6)), "anonymize", "Circular Wash Hop", "Closed-loop obfuscation transfer", 9 + i * 3);
+    }
+    // Cross-chord inside wash ring
+    createTx(ringNodes[1], ringNodes[4], parseFloat((baseTokenAmount * 0.015).toFixed(6)), "anonymize", "Cross-Ring Split", "Split obfuscation chord", 15);
+  }
+
+  // Motif 4: Sparse Peripheral Leaves & Cross-Bridge Corridor (anchored off D3/D4 hubs)
+  const corridorHubs = [...d3Nodes.slice(0, 4), ...d4Nodes.slice(0, 4)];
+  corridorHubs.forEach((hub, idx) => {
+    const leafA = makeLeafAcc(9700 + idx * 2, "OTC Settlement Leaf", idx % 2 === 0 ? "otc_broker" : "contract", "Terminal Settlement Endpoint", 5, hub, 0.72);
+    const leafB = makeLeafAcc(9701 + idx * 2, "Peripheral Relay EOA", "validator", "Peripheral Counterparty", 5, hub, 0.55);
+    createTx(hub, leafA, parseFloat((baseTokenAmount * 0.012).toFixed(6)), "egress", "Corridor Exit Transfer", "Direct corridor liquidity egress", 20 + idx * 5);
+    createTx(leafA, leafB, parseFloat((baseTokenAmount * 0.008).toFixed(6)), "egress", "Terminal Gas Settlement", "Secondary off-chain relay fee", 25 + idx * 5);
   });
 
-  // Connect terminal D5 hubs into outer satellites for continuous deep web
-  connectMeshPairs(createdD5, createdSatellites.slice(-10), 6, "egress", "Terminal Satellite Settlement", "Residual dust sweep to peripheral cluster");
+  // Motif 5: Secondary Bridge / DeFi Arbitrage Liquidity Lobe (5 interconnected L2/AMM nodes)
+  const secondaryHub = accounts.find(a => (a.nodeType === "bridge" || a.nodeType === "defi") && a.id !== cexOrDefiHub?.id && a.id !== mixerOrBridge?.id) || d2Nodes[2] || d2Nodes[0];
+  if (secondaryHub) {
+    const arbNodes: CanonicalAccount[] = [];
+    for (let i = 0; i < 6; i++) {
+      const an = makeLeafAcc(9850 + i, i % 2 === 0 ? "L2 Arbitrage Pool" : "Cross-Bridge Relayer", i % 2 === 0 ? "defi" : "bridge", "L2 Liquidity Corridor", 4, secondaryHub, 0.75);
+      arbNodes.push(an);
+      createTx(secondaryHub, an, parseFloat((baseTokenAmount * (0.01 + prng() * 0.018)).toFixed(6)), "anonymize", "Bridge Liquidity Settlement", "Cross-chain pool routing", 11 + i * 4);
+    }
+    for (let i = 0; i < arbNodes.length - 1; i++) {
+      createTx(arbNodes[i], arbNodes[i + 1], parseFloat((baseTokenAmount * 0.009).toFixed(6)), "peel", "DEX Arbitrage Swap", "Sequential cross-pool swap", 17 + i * 3);
+    }
+    if (arbNodes.length >= 4) {
+      createTx(arbNodes[0], arbNodes[3], parseFloat((baseTokenAmount * 0.007).toFixed(6)), "peel", "Triangular Swap Closure", "MEV arbitrage rebalance", 24);
+    }
+  }
 
   // ═════════════════════════════════════════════════════════════════════════
   // CHROMATIC SPECTRUM CONSTELLATION PALETTE
-  // Assigns harmonious multi-spectrum wing colors (Violet -> Magenta ->
-  // Crimson -> Amber/Gold -> Lime/Emerald -> Teal/Cyan/Blue) based on
-  // BFS branch sector, creating visually distinct interconnected clusters.
   // ═════════════════════════════════════════════════════════════════════════
-  const SPECTRUM_WINGS: string[][] = [
-    ["#6366f1", "#7c3aed", "#8b5cf6", "#a855f7"], // Wing 0: Indigo / Violet
-    ["#c026d3", "#d946ef", "#ec4899", "#db2777"], // Wing 1: Magenta / Fuchsia / Pink
-    ["#e11d48", "#f43f5e", "#ef4444", "#fb7185"], // Wing 2: Crimson / Rose / Scarlet
-    ["#f97316", "#f59e0b", "#eab308", "#fbbf24"], // Wing 3: Tangerine / Amber / Gold
-    ["#84cc16", "#22c55e", "#10b981", "#34d399"], // Wing 4: Lime / Green / Emerald
-    ["#14b8a6", "#06b6d4", "#0ea5e9", "#2563eb"], // Wing 5: Teal / Cyan / Azure
-  ];
+  const SPECTRUM_WINGS = GRAPH_SPECTRUM_WINGS;
 
   // Discover BFS branch sectors from cleanTarget
   const branchMap = new Map<string, number>();
