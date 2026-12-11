@@ -3205,69 +3205,168 @@ export function generateSyntheticCase(options: GenerateCaseOptions): CanonicalFo
   }
 
   // ═════════════════════════════════════════════════════════════════════════
-  // ISSUE B: INDEPENDENT DETERMINISTIC NODE COLOR VARIATION
-  // Strong four-color core palette: Yellow, Green, Red, Blue
-  // Avoids monotone branches; preserves major entity accents; balances distribution.
+  // HIGH-DENSITY CONSTELLATION MESH & OUTER SATELLITE RING EXPANSION
+  // Creates dense inner cross-links + radiating satellite nodes matching
+  // institutional multi-cluster threat graphs (Depth 4–5: 75–90+ nodes).
   // ═════════════════════════════════════════════════════════════════════════
-  const CORE_PALETTE = ["#3b82f6", "#10b981", "#eab308", "#ef4444"]; // Blue, Green, Yellow, Red
-  const seedShift = Math.abs(seed % 4);
-  const palette = [
-    CORE_PALETTE[seedShift % 4],
-    CORE_PALETTE[(seedShift + 1) % 4],
-    CORE_PALETTE[(seedShift + 2) % 4],
-    CORE_PALETTE[(seedShift + 3) % 4]
+  const connectMeshPairs = (poolA: CanonicalAccount[], poolB: CanonicalAccount[], maxPairs: number, stage: FlowStage, label: string, reason: string) => {
+    const count = Math.min(maxPairs, poolA.length, poolB.length);
+    for (let i = 0; i < count; i++) {
+      const a = poolA[(i * 2 + seed) % poolA.length];
+      const b = poolB[(i * 3 + 1) % poolB.length];
+      if (a && b && a.address.toLowerCase() !== b.address.toLowerCase()) {
+        const amt = parseFloat((baseTokenAmount * (0.008 + prng() * 0.025)).toFixed(6));
+        createTx(a, b, amt, stage, label, reason, 8 + i * 5);
+      }
+    }
+  };
+
+  // Intra-layer cross-mesh triangulation (preserves BFS hop distances >= 2)
+  connectMeshPairs(d2Nodes, d2Nodes, 6, "anonymize", "Inter-Relay Liquidity Bridge", "Cross-cluster liquidity rebalancing");
+  connectMeshPairs(d3Nodes, d3Nodes, 12, "peel", "Multi-Hop Split Mesh", "Parallel peel remainder cross-routing");
+  connectMeshPairs(d4Nodes, d4Nodes, 12, "peel", "Sybil Cluster Synchronization", "Synchronized batch wallet settlement");
+  connectMeshPairs(d3Nodes, d4Nodes, 10, "peel", "Layered Transit Mesh", "Cross-branch obfuscation relay");
+  connectMeshPairs(createdD5, createdD5, 6, "egress", "Exit Pool Consolidation", "Cross-custody reserve balancing");
+
+  // Peripheral Satellite Nodes radiating from Hop 2, Hop 3, Hop 4 (placed at Hop 3–5)
+  const satelliteArchetypes: Array<{ role: string; type: NodeType; tag: string; flag: string }> = [
+    { role: "Ephemeral Burner Relay", type: "peel_hop", tag: "Single-Use Burner EOA", flag: "BURNER_RELAY" },
+    { role: "Micro Liquidity Splitter", type: "sybil_node", tag: "Automated Splitter Node", flag: "MICRO_SPLITTER" },
+    { role: "Off-Ramp Mule Wallet", type: "cold_wallet", tag: "Peripheral Mule Address", flag: "MULE_EXIT" },
+    { role: "DEX Aggregator Sub-Router", type: "defi", tag: "Swap Route Leaf", flag: "DEX_SUBROUTE" },
+    { role: "RPC Relayer Fee Sponsor", type: "contract", tag: "Gas Station Contract", flag: "FEE_SPONSOR" },
+    { role: "Cross-Chain Messenger", type: "bridge", tag: "Bridge Endpoint Leaf", flag: "BRIDGE_LEAF" },
+    { role: "OTC Escrow Counterparty", type: "otc_broker", tag: "Bilateral Escrow Leaf", flag: "OTC_LEAF" },
+    { role: "Validator MEV Endpoint", type: "validator", tag: "Block Builder Leaf", flag: "MEV_LEAF" }
   ];
 
-  const parentMap = new Map<string, string>();
+  const parentPools: Array<{ pool: CanonicalAccount[]; layer: number; stage: FlowStage; count: number; offset: number }> = [
+    { pool: d2Nodes, layer: 3, stage: "anonymize", count: 10, offset: 9100 },
+    { pool: d3Nodes, layer: 4, stage: "peel", count: 14, offset: 9300 },
+    { pool: d4Nodes, layer: 5, stage: "egress", count: 14, offset: 9500 }
+  ];
+
+  const createdSatellites: CanonicalAccount[] = [];
+  parentPools.forEach(({ pool, layer, stage, count, offset }) => {
+    if (pool.length === 0) return;
+    const tierSats: CanonicalAccount[] = [];
+    for (let i = 0; i < count; i++) {
+      const parent = pool[(i + seed) % pool.length];
+      const meta = satelliteArchetypes[(i + seed) % satelliteArchetypes.length];
+      const satAddr = generateRealisticAddress(seed, offset + i, chain);
+      const satRisk = Math.max(12, Math.min(96, Math.round(parent.riskScore * (0.65 + prng() * 0.4))));
+      const satVol = Math.floor(baseUSD * (0.004 + prng() * 0.028));
+      const satAcc: CanonicalAccount = {
+        id: satAddr,
+        address: satAddr,
+        label: `${meta.role} #${offset - 9000 + i}`,
+        nodeType: meta.type,
+        riskScore: satRisk,
+        riskLevel: getRiskLevelFromScore(satRisk),
+        volume: satVol,
+        transactionCount: Math.floor(1 + prng() * 14),
+        country: parent.country,
+        countryCode: parent.countryCode,
+        behavioralTag: meta.tag,
+        entityRole: meta.role,
+        nodeExplanation: `Peripheral constellation node connected to ${parent.label}.`,
+        layer,
+        firstSeen: new Date(baseTimestampMs + layer * 1800000).toISOString(),
+        lastSeen: new Date(nowMs).toISOString(),
+        heuristicFlags: [meta.flag, `SATELLITE_L${layer}`],
+        evidenceStatus: "SIMULATED_FORENSIC_CASE"
+      };
+      addAccount(satAcc);
+      tierSats.push(satAcc);
+      createdSatellites.push(satAcc);
+      const txAmt = parseFloat((baseTokenAmount * (0.003 + prng() * 0.015)).toFixed(6));
+      createTx(parent, satAcc, txAmt, stage, `${meta.role} Transfer`, `Peripheral branch distribution`, 15 + i * 4);
+    }
+
+    // Subtle outer constellation filaments between neighboring satellites
+    for (let i = 0; i < tierSats.length; i += 2) {
+      const next = tierSats[(i + 1) % tierSats.length];
+      if (tierSats[i] && next && tierSats[i].address !== next.address) {
+        const amt = parseFloat((baseTokenAmount * 0.004).toFixed(6));
+        createTx(tierSats[i], next, amt, stage, "Peripheral Mesh Filament", "Secondary satellite hop correlation", 12);
+      }
+    }
+  });
+
+  // Connect terminal D5 hubs into outer satellites for continuous deep web
+  connectMeshPairs(createdD5, createdSatellites.slice(-10), 6, "egress", "Terminal Satellite Settlement", "Residual dust sweep to peripheral cluster");
+
+  // ═════════════════════════════════════════════════════════════════════════
+  // CHROMATIC SPECTRUM CONSTELLATION PALETTE
+  // Assigns harmonious multi-spectrum wing colors (Violet -> Magenta ->
+  // Crimson -> Amber/Gold -> Lime/Emerald -> Teal/Cyan/Blue) based on
+  // BFS branch sector, creating visually distinct interconnected clusters.
+  // ═════════════════════════════════════════════════════════════════════════
+  const SPECTRUM_WINGS: string[][] = [
+    ["#6366f1", "#7c3aed", "#8b5cf6", "#a855f7"], // Wing 0: Indigo / Violet
+    ["#c026d3", "#d946ef", "#ec4899", "#db2777"], // Wing 1: Magenta / Fuchsia / Pink
+    ["#e11d48", "#f43f5e", "#ef4444", "#fb7185"], // Wing 2: Crimson / Rose / Scarlet
+    ["#f97316", "#f59e0b", "#eab308", "#fbbf24"], // Wing 3: Tangerine / Amber / Gold
+    ["#84cc16", "#22c55e", "#10b981", "#34d399"], // Wing 4: Lime / Green / Emerald
+    ["#14b8a6", "#06b6d4", "#0ea5e9", "#2563eb"], // Wing 5: Teal / Cyan / Azure
+  ];
+
+  // Discover BFS branch sectors from cleanTarget
+  const branchMap = new Map<string, number>();
+  const colorAdj = new Map<string, Set<string>>();
+  for (const a of accounts) colorAdj.set(a.address.toLowerCase(), new Set());
   for (const tx of transactions) {
     const s = tx.source.toLowerCase();
     const d = tx.destination.toLowerCase();
-    if (!parentMap.has(d)) parentMap.set(d, s);
+    if (!colorAdj.has(s)) colorAdj.set(s, new Set());
+    if (!colorAdj.has(d)) colorAdj.set(d, new Set());
+    colorAdj.get(s)!.add(d);
+    colorAdj.get(d)!.add(s);
   }
 
+  const rootLower = cleanTarget.toLowerCase();
+  const rootNeighbors = Array.from(colorAdj.get(rootLower) || []);
+  const visitedColor = new Set<string>([rootLower]);
+  const colorQueue: string[] = [];
+
+  rootNeighbors.forEach((nb, idx) => {
+    const wingIdx = (idx + Math.abs(seed % SPECTRUM_WINGS.length)) % SPECTRUM_WINGS.length;
+    branchMap.set(nb, wingIdx);
+    visitedColor.add(nb);
+    colorQueue.push(nb);
+  });
+
+  let cqHead = 0;
+  while (cqHead < colorQueue.length) {
+    const curr = colorQueue[cqHead++];
+    const currWing = branchMap.get(curr) ?? 0;
+    for (const nb of colorAdj.get(curr) || []) {
+      if (!visitedColor.has(nb)) {
+        visitedColor.add(nb);
+        branchMap.set(nb, currWing);
+        colorQueue.push(nb);
+      }
+    }
+  }
+
+  const finalDistMap = getHopDistances();
+
   accounts.forEach((acc, i) => {
-    const isTarget = acc.nodeType === "target" || acc.address.toLowerCase() === cleanTarget.toLowerCase();
+    const addrLower = acc.address.toLowerCase();
+    const isTarget = acc.nodeType === "target" || addrLower === rootLower;
     if (isTarget) {
-      acc.visualColor = "#ffd700"; // Central Target Gold
+      acc.visualColor = "#f59e0b"; // Radiant Amber-Gold Core Center
       return;
     }
 
-    const lbl = acc.label.toLowerCase();
-    // Major Entity Primary Hubs retain established accent styling:
-    if (lbl.includes("tornado") && (acc.nodeType === "mixer" || acc.nodeType === "sanctioned_pool")) {
-      acc.visualColor = "#a855f7"; // Tornado Mixer Purple
-      return;
-    }
-    if (lbl.includes("binance") && acc.nodeType === "cex") {
-      acc.visualColor = "#eab308"; // Binance Yellow
-      return;
-    }
-    if (lbl.includes("stargate") && acc.nodeType === "bridge") {
-      acc.visualColor = "#8b5cf6"; // Stargate Bridge Indigo/Purple
-      return;
-    }
-    if (lbl.includes("uniswap") && acc.nodeType === "defi") {
-      acc.visualColor = "#06b6d4"; // Uniswap Cyan
-      return;
-    }
+    const wingIdx = branchMap.get(addrLower) ?? ((i + seed) % SPECTRUM_WINGS.length);
+    const wingShades = SPECTRUM_WINGS[wingIdx];
+    const hop = finalDistMap.get(addrLower) ?? (acc.layer || 1);
+    const addrHash = addrLower.split("").reduce((sum, ch) => sum + ch.charCodeAt(0), 0);
 
-    // Individual Connected Wallets, Satellites, Peel Hops & Counterparties:
-    // Controlled deterministic variation across Yellow, Green, Red, and Blue.
-    const parentAddr = parentMap.get(acc.address.toLowerCase()) || "";
-    const parentAcc = accounts.find(a => a.address.toLowerCase() === parentAddr);
-    const parentColor = parentAcc?.visualColor || "";
-
-    const addrHash = acc.address.split("").reduce((sum, ch) => sum + ch.charCodeAt(0), 0);
-    let colorIdx = (i * 3 + (addrHash % 7) + seed) % 4;
-    let chosen = palette[colorIdx];
-
-    // Ensure downstream child node alternates from parent (e.g. Yellow -> Blue -> Green -> Red)
-    if (chosen === parentColor) {
-      colorIdx = (colorIdx + 1) % 4;
-      chosen = palette[colorIdx];
-    }
-
-    acc.visualColor = chosen;
+    // Subtle intra-wing shade variation + occasional bridge hue shift for dense depth
+    const shadeIdx = (hop + (addrHash % 4) + i) % wingShades.length;
+    acc.visualColor = wingShades[shadeIdx];
   });
 
   // Cross-reference related transactions
@@ -3345,13 +3444,27 @@ export function projectCaseToGraph(
     adj.get(d)!.add(s);
   }
 
-  // BFS distance from cleanTarget
-  const distances = new Map<string, number>();
-  distances.set(cleanTarget, 0);
-  const queue: string[] = [cleanTarget];
+  // Resolve BFS root: direct address, matching transaction hash/ID, or case target
+  let bfsRoot = cleanTarget;
+  if (!adj.has(bfsRoot)) {
+    const matchedTx = canonicalCase.transactions.find(
+      t => t.txHash.toLowerCase() === cleanTarget || t.transactionId.toLowerCase() === cleanTarget
+    );
+    if (matchedTx) {
+      bfsRoot = matchedTx.source.toLowerCase();
+    } else if (canonicalCase.targetAddress) {
+      bfsRoot = canonicalCase.targetAddress.toLowerCase();
+    }
+  }
 
-  while (queue.length > 0) {
-    const curr = queue.shift()!;
+  // BFS distance from bfsRoot
+  const distances = new Map<string, number>();
+  distances.set(bfsRoot, 0);
+  const queue: string[] = [bfsRoot];
+  let qHead = 0;
+
+  while (qHead < queue.length) {
+    const curr = queue[qHead++];
     const curDist = distances.get(curr)!;
     if (curDist >= clampedDepth) continue;
 

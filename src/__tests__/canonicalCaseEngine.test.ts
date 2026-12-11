@@ -35,4 +35,24 @@ describe('CanonicalCaseEngine — 5-Hop BFS Graph Projection', () => {
     expect(underClamped.stats.depth).toBe(1);
     expect(overClamped.stats.depth).toBe(5);
   });
+
+  it('builds a dense multi-cluster constellation with rich spectrum visual colors at depth 5', () => {
+    const hop5Graph = projectCaseToGraph(testCase, targetAddress, 5);
+    expect(hop5Graph.nodes.length).toBeGreaterThanOrEqual(65);
+    expect(hop5Graph.links.length).toBeGreaterThanOrEqual(95);
+
+    const distinctColors = new Set(
+      hop5Graph.nodes.map(n => (n.visualColor || '').toLowerCase()).filter(Boolean)
+    );
+    expect(distinctColors.size).toBeGreaterThanOrEqual(6);
+  });
+
+  it('resolves a transaction hash input to its source wallet for BFS projection', () => {
+    const sampleTxHash = testCase.transactions[0]?.txHash;
+    expect(sampleTxHash).toBeDefined();
+
+    const txGraph = projectCaseToGraph(testCase, sampleTxHash, 3);
+    expect(txGraph.nodes.length).toBeGreaterThan(0);
+    expect(txGraph.links.length).toBeGreaterThan(0);
+  });
 });

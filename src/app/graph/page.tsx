@@ -147,6 +147,8 @@ interface GraphStats {
 }
 
 interface GraphData {
+  provenance?: string
+  caseId?: string
   nodes: GraphNode[]
   links: GraphLink[]
   stats?: GraphStats
@@ -252,7 +254,7 @@ function GraphContent() {
   
   const [address, setAddress] = useState(searchParams.get("address") || "0x742d35Cc6634C0532925a3b844Bc9e7595f2bd3e")
   const [graphData, setGraphData] = useState<GraphData | null>(null)
-  const [depth, setDepth] = useState([2])
+  const [depth, setDepth] = useState([5])
   const [viewMode, setViewMode] = useState<GraphViewMode>("2d-force")
   const [selectedStage, setSelectedStage] = useState<TemporalStage>("all")
   const [selectedNode, setSelectedNode] = useState<GraphNode | null>(null)
@@ -306,9 +308,10 @@ function GraphContent() {
     }
 
     setIsLoading(true)
+    nodePositionsRef.current.clear()
     setLoadingProgress(18)
-    setLoadingStage("Querying multi-chain archive RPC nodes (Ethereum, Arbitrum, Polygon)...")
-    setLoadingLog(`[RPC] eth_getLogs(address: ${addr.slice(0, 10)}…, fromBlock: "archive")`)
+    setLoadingStage("Resolving multi-hop counterparty topology & liquidity clusters...")
+    setLoadingLog(`[GRAPH] Projecting BFS topology (target: ${addr.slice(0, 10)}…, depth: ${d})`)
 
     // Start background network fetch concurrently
     const networkPromise = fetch(`/api/graph?address=${encodeURIComponent(addr)}&depth=${d}${seedQuery}`)
@@ -317,29 +320,29 @@ function GraphContent() {
         return res.json()
       })
 
-    // Cinematic progressive forensic blockchain stages
-    const step1 = new Promise(resolve => setTimeout(resolve, 450)).then(() => {
+    // Progressive forensic graph stages
+    const step1 = new Promise(resolve => setTimeout(resolve, 350)).then(() => {
       setLoadingProgress(45)
-      setLoadingStage("Tracing internal EVM execution logs & ERC-20 transfer sequences...")
-      setLoadingLog(`[EVM_TRACE] 38 contract execution hops & bridge mints isolated`)
+      setLoadingStage("Mapping internal transfer hops, bridge relays & peel splitters...")
+      setLoadingLog(`[BFS_HOP] Expanding directional transfer paths & cross-cluster satellites`)
     })
 
-    const step2 = new Promise(resolve => setTimeout(resolve, 950)).then(() => {
+    const step2 = new Promise(resolve => setTimeout(resolve, 700)).then(() => {
       setLoadingProgress(75)
-      setLoadingStage("Cross-referencing OFAC SDN sanctions & mixer clustering heuristics...")
-      setLoadingLog(`[SANCTIONS] OFAC SDN, Tornado Cash, Stargate & CEX hot wallets matched`)
+      setLoadingStage("Evaluating risk heuristics, mixer proximity & entity attribution...")
+      setLoadingLog(`[SCORING] Computing deterministic node risk tiers & chromatic clusters`)
     })
 
-    const step3 = new Promise(resolve => setTimeout(resolve, 1400)).then(() => {
+    const step3 = new Promise(resolve => setTimeout(resolve, 1000)).then(() => {
       setLoadingProgress(92)
-      setLoadingStage("Synthesizing multi-cluster topological graph & risk confidence scoring...")
-      setLoadingLog(`[TOPOLOGY] Synthesizing multi-cluster constellation (depth ${d})`)
+      setLoadingStage("Synthesizing multi-cluster constellation graph...")
+      setLoadingLog(`[TOPOLOGY] Rendering high-density constellation (depth ${d})`)
     })
 
     try {
       const [data] = await Promise.all([networkPromise, step1, step2, step3])
       setLoadingProgress(100)
-      await new Promise(resolve => setTimeout(resolve, 250))
+      await new Promise(resolve => setTimeout(resolve, 180))
 
       setGraphData(data)
       if (data.seed) setCurrentSeed(data.seed)
@@ -348,9 +351,9 @@ function GraphContent() {
       }
       setSelectedLink(null)
       setActivePath([])
-      toast.success(`Forensic graph reconstructed from blockchain (${data.nodes?.length || 0} nodes, depth ${d})`)
+      toast.success(`Forensic constellation ready (${data.nodes?.length || 0} nodes, ${data.links?.length || 0} links)`)
     } catch {
-      toast.error("Failed to query blockchain graph topology")
+      toast.error("Failed to query forensic graph topology")
     } finally {
       setIsLoading(false)
       setLoadingProgress(0)
@@ -564,37 +567,25 @@ function GraphContent() {
     const filterCardShadow = defs.append("filter").attr("id", "card-shadow").attr("x", "-20%").attr("y", "-20%").attr("width", "140%").attr("height", "140%")
     filterCardShadow.append("feDropShadow").attr("dx", "0").attr("dy", "3").attr("stdDeviation", "4").attr("flood-color", "#000000").attr("flood-opacity", "0.90")
 
-    // Cosmic Constellation Particle Background (Darker than transaction graph)
+    // Pure Black Deep-Space Canvas Background
     const bgLayer = g.append("g").attr("class", "background-layer").attr("pointer-events", "none")
 
     bgLayer.append("rect")
-      .attr("width", width * 3)
-      .attr("height", height * 3)
-      .attr("x", -width)
-      .attr("y", -height)
-      .attr("fill", "#030712")
+      .attr("width", width * 4)
+      .attr("height", height * 4)
+      .attr("x", -width * 1.5)
+      .attr("y", -height * 1.5)
+      .attr("fill", "#000000")
 
     const starSeed = (i: number) => Math.abs(Math.sin(i * 12.9898 + 78.233))
-    const starPoints = Array.from({ length: 54 }).map((_, i) => ({
-      x: (starSeed(i) * width * 1.6) - width * 0.3,
-      y: (starSeed(i + 60) * height * 1.6) - height * 0.3,
-      r: 0.75 + starSeed(i + 120) * 1.1,
-      opacity: 0.12 + starSeed(i + 180) * 0.22,
-      color: i % 3 === 0 ? "#00e5ff" : i % 3 === 1 ? "#a855f7" : "#fbbf24"
+    const starPoints = Array.from({ length: 42 }).map((_, i) => ({
+      x: (starSeed(i) * width * 1.8) - width * 0.4,
+      y: (starSeed(i + 60) * height * 1.8) - height * 0.4,
+      r: 0.6 + starSeed(i + 120) * 0.9,
+      opacity: 0.08 + starSeed(i + 180) * 0.14,
+      color: ["#a855f7", "#ec4899", "#f59e0b", "#10b981", "#06b6d4", "#6366f1"][i % 6]
     }))
 
-    for (let i = 0; i < starPoints.length - 1; i += 3) {
-      const p1 = starPoints[i], p2 = starPoints[i + 1]
-      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y)
-      if (dist < 180) {
-        bgLayer.append("line")
-          .attr("x1", p1.x).attr("y1", p1.y)
-          .attr("x2", p2.x).attr("y2", p2.y)
-          .attr("stroke", p1.color)
-          .attr("stroke-width", 0.6)
-          .attr("opacity", 0.05)
-      }
-    }
     starPoints.forEach(p => {
       bgLayer.append("circle")
         .attr("cx", p.x).attr("cy", p.y).attr("r", p.r)
@@ -605,73 +596,83 @@ function GraphContent() {
     // Clone data for D3 mutation
     const nodesCopy = filteredData.nodes.map(d => ({ ...d }))
     const linksCopy = filteredData.links.map(d => ({ ...d }))
+    const nodeColorById = new Map<string, string>()
+    nodesCopy.forEach(n => {
+      const col = n.visualColor || nodeTypeColors[n.nodeType || ""] || riskColors[n.riskLevel] || "#6366f1"
+      nodeColorById.set(n.id, col)
+    })
 
     // ═══════════════════════════════════════════════════════════════
-    // NODE SIZE & DIVERSITY HIERARCHY — Target > Major Hub > Important > Normal > Minor
-    // Deterministic subtle radius and opacity variations to prevent generic clones
+    // REFERENCE CONSTELLATION NODE HIERARCHY
+    // Target Hub > Major Cluster Hubs > Intermediaries > Micro Satellites
     // ═══════════════════════════════════════════════════════════════
     const getNodeMetrics = (d: any) => {
       const t = d.nodeType || ""
+      const lbl = (d.label || "").toLowerCase()
+      const isSatellite = lbl.includes("burner") || lbl.includes("splitter") || lbl.includes("mule") || lbl.includes("leaf") || lbl.includes("sub-router") || (d.heuristicFlags || []).some((f: string) => f.startsWith("SATELLITE_"))
       const isTarget = t === "target"
-      const isMajorHub = t === "mixer" || t === "sanctioned_pool" || t === "cex" || t === "bridge" || t === "defi" || (t === "cold_wallet" && d.volume > 45000)
-      const isImportant = d.riskScore >= 80 || d.volume > 35000
-      const isLowPriority = d.riskScore < 35 && d.volume < 6000
+      const isMajorHub = !isSatellite && (t === "mixer" || t === "sanctioned_pool" || t === "cex" || t === "bridge" || t === "defi" || (t === "cold_wallet" && d.volume > 45000))
+      const isImportant = !isSatellite && (d.riskScore >= 80 || d.volume > 35000)
 
-      // Stable deterministic variation based on address character hash (±0.8px)
       const addrSeed = (d.address?.charCodeAt(3) || 7) % 5
-      const rVar = (addrSeed - 2) * 0.4
+      const rVar = (addrSeed - 2) * 0.35
 
       if (isTarget) {
         return {
-          core: 22,
-          halo: 32,
-          haloStrokeW: 1.8,
-          iconScale: 0.95,
+          core: 19,
+          halo: 28,
+          haloStrokeW: 1.5,
+          iconScale: 0.92,
           hasIcon: true,
+          isSatellite: false,
           glowFilter: "url(#target-glow)",
           priority: 1
         }
       }
       if (isMajorHub) {
         return {
-          core: 16.5 + rVar,
-          halo: 24.5 + rVar,
-          haloStrokeW: 1.4,
-          iconScale: 0.85,
+          core: 14.5 + rVar,
+          halo: 21 + rVar,
+          haloStrokeW: 1.25,
+          iconScale: 0.78,
           hasIcon: true,
+          isSatellite: false,
           glowFilter: "url(#entity-glow)",
           priority: 2
         }
       }
       if (isImportant) {
         return {
-          core: 12.5 + rVar,
-          halo: 18 + rVar,
-          haloStrokeW: 1.2,
-          iconScale: 0.70,
+          core: 10.5 + rVar,
+          halo: 15.5 + rVar,
+          haloStrokeW: 1.0,
+          iconScale: 0.58,
           hasIcon: true,
+          isSatellite: false,
           glowFilter: "url(#subtle-glow)",
           priority: 3
         }
       }
-      if (isLowPriority) {
+      if (isSatellite || (d.riskScore < 45 && d.volume < 18000)) {
+        const satSize = 3.8 + (addrSeed % 3) * 1.15
         return {
-          core: 7.5 + (addrSeed % 2) * 0.5,
-          halo: 11,
-          haloStrokeW: 0.8,
-          iconScale: 0.40,
-          hasIcon: false, // Small clean glowing dot (no icon mud)
+          core: satSize,
+          halo: satSize + 3.2,
+          haloStrokeW: 0.75,
+          iconScale: 0.35,
+          hasIcon: satSize >= 5.8,
+          isSatellite: true,
           glowFilter: null,
           priority: 5
         }
       }
-      // Normal wallet
       return {
-        core: 9.5 + rVar,
-        halo: 14 + rVar,
+        core: 8.5 + rVar,
+        halo: 13 + rVar,
         haloStrokeW: 0.9,
-        iconScale: 0.55,
+        iconScale: 0.48,
         hasIcon: true,
+        isSatellite: false,
         glowFilter: "url(#subtle-glow)",
         priority: 4
       }
@@ -778,49 +779,68 @@ function GraphContent() {
         const hops = distFromTarget.get(n.id) || (n.layer || 2)
         const root = branchRoot.get(n.id) || uniqueRoots[0] || ""
         const bAngle = rootAngles.get(root) ?? (Math.PI / 4)
-        const jitter = Math.sin(n.id.length * 7 + hops) * 0.42
+        const addrCode = n.address ? n.address.charCodeAt(4) + n.address.charCodeAt(6) : 13
+        const jitter = Math.sin(addrCode * 3 + hops * 1.9) * 0.55
         const nodeAngle = bAngle + jitter
-        const radialDist = 75 + hops * 65 + (Math.cos(n.id.length * 11) * 22)
+        const radialDist = 48 + hops * 56 + (Math.cos(addrCode * 5) * 28)
 
         n.x = cx + radialDist * Math.cos(nodeAngle)
         n.y = cy + radialDist * Math.sin(nodeAngle)
       })
 
-      // Stage and relationship aware link distances
+      // Stage and relationship aware link distances for crisp intricate clustering
       const getLinkDist = (l: any) => {
         const stage = l.stage || ""
         const val = l.value || 0
-        if (stage === "core") return val > 80000 ? 55 : 68
-        if (stage === "peel") return 50 // Peel chains stay tight and linear!
-        if (stage === "anonymize") return 75
-        if (stage === "ingress") return 80
-        if (stage === "egress") return 85
-        return 65
+        if (stage === "core") return val > 80000 ? 48 : 58
+        if (stage === "peel") return 42
+        if (stage === "anonymize") return 56
+        if (stage === "ingress") return 64
+        if (stage === "egress") return 72
+        return 54
       }
 
       simulation = d3.forceSimulation(nodesCopy as any)
-        .force("link", d3.forceLink(linksCopy).id((d: any) => d.id).distance(getLinkDist).strength(0.60))
+        .force("link", d3.forceLink(linksCopy).id((d: any) => d.id).distance(getLinkDist).strength(0.55))
         .force("charge", d3.forceManyBody().strength((d: any) => {
-          if (d.nodeType === "target") return -450
-          if (d.nodeType === "mixer" || d.nodeType === "cex" || d.nodeType === "bridge") return -280
-          if (d.volume > 40000) return -180
-          if (d.volume < 5000) return -65
-          return -110
+          const m = getNodeMetrics(d)
+          if (d.nodeType === "target") return -320
+          if (m.priority === 2) return -185
+          if (m.isSatellite) return -48
+          if (d.volume > 40000) return -125
+          return -75
         }))
-        .force("collide", d3.forceCollide().radius((d: any) => getNodeMetrics(d).halo + 15).strength(0.85))
-        .force("x", d3.forceX(cx).strength(0.04))
-        .force("y", d3.forceY(cy).strength(0.04))
-        .alphaDecay(0.02)
-        .velocityDecay(0.32)
+        .force("collide", d3.forceCollide().radius((d: any) => getNodeMetrics(d).halo + 7).strength(0.82))
+        .force("x", d3.forceX(cx).strength(0.055))
+        .force("y", d3.forceY(cy).strength(0.055))
+        .alphaDecay(0.022)
+        .velocityDecay(0.34)
     }
 
     simulationRef.current = simulation
 
     // ═══════════════════════════════════════════════════════════════
-    // DRAW CURVED LINKS — Natural varied curvature, unified electric cyan
+    // DRAW SPECTRUM-GRADIENT HAIRLINE LINKS (Dense Constellation Web)
     // ═══════════════════════════════════════════════════════════════
     const linkGroup = g.append("g").attr("class", "links-layer")
     const arrowsGroup = g.append("g").attr("class", "arrows-layer")
+
+    const edgeGradients = linksCopy.map((l, i) => {
+      const sId = typeof l.source === "object" ? (l.source as any).id : l.source
+      const tId = typeof l.target === "object" ? (l.target as any).id : l.target
+      const sCol = nodeColorById.get(sId) || "#a855f7"
+      const tCol = nodeColorById.get(tId) || "#06b6d4"
+      const gradId = `edge-grad-${i}`
+      const grad = defs.append("linearGradient")
+        .attr("id", gradId)
+        .attr("gradientUnits", "userSpaceOnUse")
+      grad.append("stop").attr("offset", "0%").attr("stop-color", sCol).attr("stop-opacity", 0.85)
+      grad.append("stop").attr("offset", "100%").attr("stop-color", tCol).attr("stop-opacity", 0.85)
+      ;(l as any)._gradId = gradId
+      ;(l as any)._sCol = sCol
+      ;(l as any)._tCol = tCol
+      return grad
+    })
 
     const linkPairCount = new Map<string, number>()
     const linkPairIdx = new Map<string, number>()
@@ -854,13 +874,13 @@ function GraphContent() {
       const curveSign = hash % 2 === 0 ? 1 : -1
 
       if (total <= 1) {
-        const curveFactor = dist > 140 ? 0.075 * curveSign : 0.035 * curveSign
+        const curveFactor = dist > 160 ? 0.032 * curveSign : 0.015 * curveSign
         const midX = (sx + tx) / 2 + dy * curveFactor
         const midY = (sy + ty) / 2 - dx * curveFactor
         return `M${sx},${sy}Q${midX},${midY} ${tx},${ty}`
       }
 
-      const curveOffset = ((idx - (total - 1) / 2) * 26) / Math.max(1, dist / 180)
+      const curveOffset = ((idx - (total - 1) / 2) * 16) / Math.max(1, dist / 180)
       const midX = (sx + tx) / 2 + (dy / dist) * curveOffset
       const midY = (sy + ty) / 2 - (dx / dist) * curveOffset
       return `M${sx},${sy}Q${midX},${midY} ${tx},${ty}`
@@ -883,11 +903,11 @@ function GraphContent() {
       let midY = (sy + ty) / 2
 
       if (total <= 1) {
-        const curveFactor = dist > 140 ? 0.075 * curveSign : 0.035 * curveSign
+        const curveFactor = dist > 160 ? 0.032 * curveSign : 0.015 * curveSign
         midX += dy * curveFactor
         midY -= dx * curveFactor
       } else {
-        const curveOffset = ((idx - (total - 1) / 2) * 26) / Math.max(1, dist / 180)
+        const curveOffset = ((idx - (total - 1) / 2) * 16) / Math.max(1, dist / 180)
         midX += (dy / dist) * curveOffset
         midY -= (dx / dist) * curveOffset
       }
@@ -902,15 +922,15 @@ function GraphContent() {
       return `translate(${px},${py}) rotate(${angle})`
     }
 
-    // Main curved link paths (Unified Electric Cyan #00e5ff)
+    // Fine Gradient Hairline Constellation Links
     const link = linkGroup.selectAll("path.edge-main")
       .data(linksCopy)
       .enter().append("path")
-      .attr("class", "flowing-edge edge-main")
+      .attr("class", "edge-main")
       .attr("fill", "none")
-      .attr("stroke", (d: any) => d.riskLevel === "critical" ? "#ff3355" : "#00e5ff")
-      .attr("stroke-width", (d: any) => d.value > 100000 ? 2.2 : d.value > 20000 ? 1.6 : 1.2)
-      .attr("stroke-opacity", (d: any) => d.value > 100000 ? 0.85 : d.value > 20000 ? 0.72 : 0.55)
+      .attr("stroke", (d: any) => `url(#${d._gradId})`)
+      .attr("stroke-width", (d: any) => d.value > 150000 ? 1.55 : d.value > 35000 ? 1.15 : 0.72)
+      .attr("stroke-opacity", (d: any) => d.value > 150000 ? 0.80 : d.value > 35000 ? 0.62 : 0.44)
 
     // Wide invisible hit-area for effortless hover & click detection
     const hitarea = linkGroup.selectAll("path.edge-hitarea")
@@ -919,7 +939,7 @@ function GraphContent() {
       .attr("class", "edge-hitarea")
       .attr("fill", "none")
       .attr("stroke", "transparent")
-      .attr("stroke-width", 14)
+      .attr("stroke-width", 12)
       .style("cursor", "pointer")
       .on("mouseenter", (e: any, d: any) => setHoverLink(d))
       .on("mouseleave", () => setHoverLink(null))
@@ -928,25 +948,25 @@ function GraphContent() {
         setSelectedNode(null)
       })
 
-    // Particle overlay on critical / high-value edges
+    // Subtle Energy Pulse Overlay on highest-value / critical corridors
     const particleOverlay = linkGroup.selectAll("path.particle-overlay")
-      .data(linksCopy.filter(l => l.riskLevel === "critical" || l.value > 80000))
+      .data(linksCopy.filter(l => l.value > 95000))
       .enter().append("path")
       .attr("class", "particle-edge particle-overlay")
       .attr("fill", "none")
-      .attr("stroke", (d: any) => d.riskLevel === "critical" ? "#ff3355" : "#00e5ff")
-      .attr("stroke-width", 2.5)
-      .attr("stroke-opacity", 0.65)
+      .attr("stroke", (d: any) => d._tCol || "#ffffff")
+      .attr("stroke-width", 1.8)
+      .attr("stroke-opacity", 0.55)
       .style("pointer-events", "none")
 
-    // Money-Flow Directional Arrows — Small, subtle, crisp triangles along path
+    // Micro Directional Flow Arrows matching target cluster color
     const arrows = arrowsGroup.selectAll("path.edge-arrow")
-      .data(linksCopy)
+      .data(linksCopy.filter(l => l.value > 12000))
       .enter().append("path")
       .attr("class", "edge-arrow")
-      .attr("d", "M-2.8,-1.8 L2.8,0 L-2.8,1.8 Z")
-      .attr("fill", (d: any) => d.riskLevel === "critical" ? "#ff3355" : "#00e5ff")
-      .attr("opacity", 0.85)
+      .attr("d", "M-2.2,-1.3 L2.4,0 L-2.2,1.3 Z")
+      .attr("fill", (d: any) => d._tCol || "#e2e8f0")
+      .attr("opacity", 0.62)
       .style("pointer-events", "none")
 
     // ═══════════════════════════════════════════════════════════════
@@ -1012,41 +1032,80 @@ function GraphContent() {
       el.append("circle")
         .attr("class", "node-halo")
         .attr("r", metrics.halo)
-        .attr("fill", `${color}16`)
-        .attr("stroke", `${color}75`)
+        .attr("fill", `${color}18`)
+        .attr("stroke", `${color}78`)
         .attr("stroke-width", metrics.haloStrokeW)
         .attr("filter", metrics.glowFilter)
 
-      // Inner Core Circle (Pristine antialiased solid circle)
+      // Inner Core Circle (Rich chromatic fill with crisp dark/white edge framing)
       el.append("circle")
         .attr("class", "node-core")
         .attr("r", metrics.core)
         .attr("fill", color)
-        .attr("stroke", "#050a14")
-        .attr("stroke-width", 1.4)
+        .attr("stroke", metrics.isSatellite ? "#000000aa" : "#ffffff66")
+        .attr("stroke-width", metrics.isSatellite ? 0.9 : 1.35)
 
-      // Center Crisp Forensic SVG Icons (Skipped on low-priority tiny dots to avoid mud)
+      // Crisp White Inner Ring for Reference Hub Aesthetic
+      if (!metrics.isSatellite && metrics.core >= 10) {
+        el.append("circle")
+          .attr("r", metrics.core - 2.3)
+          .attr("fill", "none")
+          .attr("stroke", "#ffffff40")
+          .attr("stroke-width", 0.7)
+          .style("pointer-events", "none")
+      }
+
+      // Tailored White Vector Glyphs Inside Nodes (Skipped on tiny satellite dots)
       if (metrics.hasIcon) {
         const iconG = el.append("g")
           .attr("class", "node-core-icon")
           .attr("transform", `scale(${metrics.iconScale})`)
           .style("pointer-events", "none")
 
-        if (isTarget || metrics.priority === 2) {
-          // Target & Major Entities: Minimalist Briefcase / Vault Glyph
+        const nt = d.nodeType || ""
+        if (isTarget) {
+          // Shield / Target Crosshair
           iconG.append("path")
-            .attr("d", "M-6 -4.5h12c0.8 0 1.5 0.7 1.5 1.5v6.5c0 0.8-0.7 1.5-1.5 1.5h-12c-0.8 0-1.5-0.7-1.5-1.5v-6.5c0-0.8 0.7-1.5 1.5-1.5z M-3 -4.5v-1.5c0-0.5 0.5-1 1-1h4c0.5 0 1 0.5 1 1v1.5 M1 -0.5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z")
-            .attr("fill", "#040813")
-            .attr("stroke", "#ffffff")
-            .attr("stroke-width", "0.9")
+            .attr("d", "M0 -6.5 L5.5 -4 V1.2 C5.5 4.4 3.1 6.5 0 7.5 C-3.1 6.5 -5.5 4.4 -5.5 1.2 V-4 Z")
+            .attr("fill", "none").attr("stroke", "#ffffff").attr("stroke-width", "1.35").attr("stroke-linejoin", "round")
+          iconG.append("circle").attr("cx", 0).attr("cy", 0.5).attr("r", 1.8).attr("fill", "#ffffff")
+        } else if (nt === "mixer" || nt === "sanctioned_pool") {
+          // Swirl / Privacy Ring
+          iconG.append("circle").attr("cx", 0).attr("cy", 0).attr("r", 4.6).attr("fill", "none").attr("stroke", "#ffffff").attr("stroke-width", "1.2").attr("stroke-dasharray", "7,3")
+          iconG.append("circle").attr("cx", 0).attr("cy", 0).attr("r", 1.8).attr("fill", "#ffffff")
+        } else if (nt === "bridge") {
+          // Cross-Chain Bridge Arc & Nodes
+          iconG.append("path").attr("d", "M-5 2.5 C-3 -3.5 3 -3.5 5 2.5").attr("fill", "none").attr("stroke", "#ffffff").attr("stroke-width", "1.3").attr("stroke-linecap", "round")
+          iconG.append("circle").attr("cx", -4.5).attr("cy", 2.8).attr("r", 1.4).attr("fill", "#ffffff")
+          iconG.append("circle").attr("cx", 4.5).attr("cy", 2.8).attr("r", 1.4).attr("fill", "#ffffff")
+        } else if (nt === "cex" || nt === "otc_broker") {
+          // Bank / Exchange Pillars
+          iconG.append("path").attr("d", "M-5.5 -2 L0 -5.5 L5.5 -2 Z M-4 3.5 V-1 M0 3.5 V-1 M4 3.5 V-1 M-5.5 4.5 H5.5")
+            .attr("fill", "none").attr("stroke", "#ffffff").attr("stroke-width", "1.2").attr("stroke-linecap", "round").attr("stroke-linejoin", "round")
+        } else if (nt === "defi" || nt === "flash_loan_pool" || nt === "market_maker") {
+          // Swap / DeFi Bidirectional Flow
+          iconG.append("path").attr("d", "M-4.5 -2 H4.5 L2.5 -4 M4.5 2 H-4.5 L-2.5 4")
+            .attr("fill", "none").attr("stroke", "#ffffff").attr("stroke-width", "1.25").attr("stroke-linecap", "round").attr("stroke-linejoin", "round")
+        } else if (nt === "contract" || nt === "validator" || nt === "multisig") {
+          // Code / Contract Hex Brackets
+          iconG.append("path").attr("d", "M-2.2 -3.2 L-5 0 L-2.2 3.2 M2.2 -3.2 L5 0 L2.2 3.2")
+            .attr("fill", "none").attr("stroke", "#ffffff").attr("stroke-width", "1.25").attr("stroke-linecap", "round").attr("stroke-linejoin", "round")
+        } else if (nt === "cold_wallet") {
+          // Lock / Vault
+          iconG.append("rect").attr("x", -3.8).attr("y", -0.8).attr("width", 7.6).attr("height", 5.2).attr("rx", 1.2).attr("fill", "none").attr("stroke", "#ffffff").attr("stroke-width", "1.2")
+          iconG.append("path").attr("d", "M-2.2 -0.8 V-2.6 A2.2 2.2 0 0 1 2.2 -2.6 V-0.8").attr("fill", "none").attr("stroke", "#ffffff").attr("stroke-width", "1.2")
+        } else if (nt === "drainer" || nt === "ransomware" || nt === "darknet" || nt === "lazarus_proxy") {
+          // Alert / Threat Bolt
+          iconG.append("path").attr("d", "M0 -5 L5 3.8 H-5 Z M0 -1.5 V1.2 M0 2.6 V2.8")
+            .attr("fill", "none").attr("stroke", "#ffffff").attr("stroke-width", "1.2").attr("stroke-linecap", "round").attr("stroke-linejoin", "round")
         } else {
-          // Normal & Important Wallets: Clean User Avatar Glyph
-          iconG.append("circle").attr("cx", 0).attr("cy", -1.8).attr("r", 1.8).attr("fill", "#ffffff")
+          // Account / Entity Glyph
+          iconG.append("circle").attr("cx", 0).attr("cy", -1.8).attr("r", 1.9).attr("fill", "#ffffff")
           iconG.append("path")
-            .attr("d", "M-3.2 3.8c0-1.6 1.3-2.6 3.2-2.6s3.2 1 3.2 2.6")
+            .attr("d", "M-3.4 3.8c0-1.7 1.4-2.7 3.4-2.7s3.4 1 3.4 2.7")
             .attr("fill", "none")
             .attr("stroke", "#ffffff")
-            .attr("stroke-width", "1")
+            .attr("stroke-width", "1.15")
             .attr("stroke-linecap", "round")
         }
       }
@@ -1199,17 +1258,17 @@ function GraphContent() {
       .attr("font-family", "monospace")
       .style("pointer-events", "none")
 
-    // Level 2: Important Nodes Only (risk >= 80 or volume > 50K, excluding callout hubs)
-    node.filter((d: any) => d.nodeType !== "target" && !calloutNodeIds.has(d.id) && (d.riskScore >= 80 || d.volume > 50000))
+    // Level 2: Important Nodes Only (risk >= 85 or volume > 120K, excluding callout hubs)
+    node.filter((d: any) => d.nodeType !== "target" && !calloutNodeIds.has(d.id) && (d.riskScore >= 85 || d.volume > 120000))
       .append("text")
       .text((d: any) => `${d.address.slice(0, 6)}…${d.address.slice(-4)}`)
       .attr("x", 0)
       .attr("y", (d: any) => getNodeMetrics(d).halo + 8)
       .attr("text-anchor", "middle")
       .attr("fill", "#64748b")
-      .attr("font-size", "7.5px")
+      .attr("font-size", "7px")
       .attr("font-family", "monospace")
-      .attr("opacity", 0.75)
+      .attr("opacity", 0.65)
       .style("pointer-events", "none")
 
     // Store references for decoupled selection updates
@@ -1224,8 +1283,16 @@ function GraphContent() {
       linksCopy
     }
 
-    // Simulation Tick — Smoothly update links, arrows, particle flows, nodes, and callouts
+    // Simulation Tick — Update edge gradients, links, arrows, particle flows, nodes, and callouts
     simulation.on("tick", () => {
+      edgeGradients.forEach((grad: any, i: number) => {
+        const l: any = linksCopy[i]
+        grad
+          .attr("x1", l.source.x ?? 0)
+          .attr("y1", l.source.y ?? 0)
+          .attr("x2", l.target.x ?? 0)
+          .attr("y2", l.target.y ?? 0)
+      })
       link.attr("d", computeArcPath)
       hitarea.attr("d", computeArcPath)
       particleOverlay.attr("d", computeArcPath)
@@ -1259,32 +1326,27 @@ function GraphContent() {
         ((selectedLink.source as any)?.id === sId && (selectedLink.target as any)?.id === tId)
       )
       const isOnPath = activePath.length > 0 && activePath.includes(sId) && activePath.includes(tId)
-      const isCritical = d.riskLevel === "critical"
 
-      let strokeColor = "#00e5ff"
-      let strokeWidth = d.value > 100000 ? 2.2 : d.value > 20000 ? 1.6 : 1.2
-      let strokeOpacity = d.value > 100000 ? 0.85 : d.value > 20000 ? 0.72 : 0.55
+      let strokeColor = `url(#${d._gradId})`
+      let strokeWidth = d.value > 150000 ? 1.55 : d.value > 35000 ? 1.15 : 0.72
+      let strokeOpacity = d.value > 150000 ? 0.80 : d.value > 35000 ? 0.62 : 0.44
 
       if (isSelected) {
         strokeColor = "#ffffff"
-        strokeWidth = 3.2
+        strokeWidth = 2.6
         strokeOpacity = 1.0
       } else if (isOnPath) {
         strokeColor = "#ffd700"
-        strokeWidth = 3.0
-        strokeOpacity = 1.0
-      } else if (isCritical) {
-        strokeColor = "#ff3355"
         strokeWidth = 2.4
-        strokeOpacity = 0.90
+        strokeOpacity = 1.0
       }
 
       if (selectedNode) {
         const isNeighbor = sId === selectedNode.id || tId === selectedNode.id
-        strokeOpacity = isNeighbor ? 0.95 : 0.18
-        if (isNeighbor && !isSelected && !isOnPath) strokeWidth = 2.0
+        strokeOpacity = isNeighbor ? 0.95 : 0.14
+        if (isNeighbor && !isSelected && !isOnPath) strokeWidth = 1.85
       } else if (selectedLink && !isSelected) {
-        strokeOpacity = 0.20
+        strokeOpacity = 0.16
       }
 
       el.attr("stroke", strokeColor)
@@ -1303,8 +1365,8 @@ function GraphContent() {
       )
       const isOnPath = activePath.length > 0 && activePath.includes(sId) && activePath.includes(tId)
 
-      let fillColor = d.riskLevel === "critical" ? "#ff3355" : "#00e5ff"
-      let opacity = 0.85
+      let fillColor = d._tCol || "#e2e8f0"
+      let opacity = 0.62
 
       if (isSelected) {
         fillColor = "#ffffff"
@@ -1316,9 +1378,9 @@ function GraphContent() {
 
       if (selectedNode) {
         const isNeighbor = sId === selectedNode.id || tId === selectedNode.id
-        opacity = isNeighbor ? 0.95 : 0.18
+        opacity = isNeighbor ? 0.95 : 0.14
       } else if (selectedLink && !isSelected) {
-        opacity = 0.20
+        opacity = 0.16
       }
 
       el.attr("fill", fillColor).attr("opacity", opacity)
@@ -1375,22 +1437,24 @@ function GraphContent() {
         const W = mount.clientWidth || 800
         const H = mount.clientHeight || 600
 
-        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false })
+        renderer.setClearColor(0x000000, 1)
         renderer.setSize(W, H)
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
         mount.appendChild(renderer.domElement)
 
         const scene = new THREE.Scene()
+        scene.background = new THREE.Color(0x000000)
         const camera = new THREE.PerspectiveCamera(45, W / H, 0.1, 2000)
         camera.position.set(0, 0, 380)
 
-        // Starfield background
+        // Minimal Starfield background
         const starGeom = new THREE.BufferGeometry()
-        const starCount = 800
+        const starCount = 350
         const starPos = new Float32Array(starCount * 3)
         for (let i = 0; i < starCount * 3; i++) starPos[i] = (Math.random() - 0.5) * 1200
         starGeom.setAttribute("position", new THREE.BufferAttribute(starPos, 3))
-        scene.add(new THREE.Points(starGeom, new THREE.PointsMaterial({ color: 0xffffff, size: 1, transparent: true, opacity: 0.35 })))
+        scene.add(new THREE.Points(starGeom, new THREE.PointsMaterial({ color: 0xffffff, size: 1, transparent: true, opacity: 0.22 })))
 
         // Lights
         scene.add(new THREE.AmbientLight(0x223344, 2.0))
@@ -1401,12 +1465,13 @@ function GraphContent() {
         // 3D Nodes Group
         const nodesGroup = new THREE.Group()
         const nodePositions = new Map<string, any>()
+        const nodeColor3D = new Map<string, number>()
 
         filteredData.nodes.forEach((n, i) => {
           const isTarget = n.nodeType === "target"
-          const r = isTarget ? 0 : 120 + (n.riskLevel === "critical" ? 30 : n.riskLevel === "high" ? 60 : 90)
+          const r = isTarget ? 0 : 75 + (n.layer || 2) * 24 + (i % 5) * 12
           const theta = (i / filteredData.nodes.length) * Math.PI * 2
-          const phi = ((i % 5) - 2) * 0.35
+          const phi = ((i % 7) - 3) * 0.35
           const pos = isTarget 
             ? new THREE.Vector3(0, 0, 0)
             : new THREE.Vector3(r * Math.cos(theta), r * Math.sin(phi), r * Math.sin(theta))
@@ -1414,28 +1479,29 @@ function GraphContent() {
           nodePositions.set(n.id, pos)
 
           // Node Sphere
-          const sz = isTarget ? 7 : n.riskScore >= 85 ? 5.5 : 3.8
+          const sz = isTarget ? 6.5 : n.riskScore >= 85 ? 4.8 : 3.0
           const colorHex = n.visualColor
             ? parseInt(n.visualColor.replace("#", "0x"), 16)
             : (n.riskScore >= 85 ? 0xff2020 : n.riskScore >= 60 ? 0xff8c00 : n.riskScore >= 30 ? 0xffdd57 : 0x00e676)
+          nodeColor3D.set(n.id, colorHex)
           const sphere = new THREE.Mesh(
             new THREE.SphereGeometry(sz, 16, 16),
-            new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.3, metalness: 0.2 })
+            new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.28, metalness: 0.2 })
           )
           sphere.position.copy(pos)
           nodesGroup.add(sphere)
 
           // Halo Ring
           const ring = new THREE.Mesh(
-            new THREE.RingGeometry(sz * 1.3, sz * 1.8, 20),
-            new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.35, side: THREE.DoubleSide })
+            new THREE.RingGeometry(sz * 1.35, sz * 1.75, 20),
+            new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.42, side: THREE.DoubleSide })
           )
           ring.position.copy(pos)
           ring.lookAt(camera.position)
           nodesGroup.add(ring)
         })
 
-        // 3D Animated Links
+        // 3D Chromatic Links
         filteredData.links.forEach(l => {
           const sId = typeof l.source === "object" ? (l.source as any).id : l.source
           const tId = typeof l.target === "object" ? (l.target as any).id : l.target
@@ -1444,10 +1510,11 @@ function GraphContent() {
           if (!p1 || !p2) return
 
           const geom = new THREE.BufferGeometry().setFromPoints([p1, p2])
+          const lineCol = nodeColor3D.get(tId) || nodeColor3D.get(sId) || 0x00e5ff
           const mat = new THREE.LineBasicMaterial({
-            color: l.riskLevel === "critical" ? 0xff2020 : l.riskLevel === "high" ? 0xff8c00 : 0x00e676,
+            color: lineCol,
             transparent: true,
-            opacity: 0.55
+            opacity: 0.45
           })
           const line = new THREE.Line(geom, mat)
           nodesGroup.add(line)
@@ -1535,20 +1602,23 @@ function GraphContent() {
   // JSX RENDERING
   // ═════════════════════════════════════════════════════════════════════════
   return (
-    <div className="min-h-screen bg-[#030712] text-white flex flex-col">
+    <div className="min-h-screen bg-[#000000] text-white flex flex-col">
       <NavBar />
 
       <main className="flex-1 container mx-auto px-4 py-8 max-w-7xl space-y-6">
         {/* TOP HEADER */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <Badge className="bg-yellow-500/20 text-yellow-400 border-yellow-500/30 text-xs px-2.5 py-0.5 font-mono">
                 <Network className="w-3.5 h-3.5 mr-1" />
                 Forensic Graph Intelligence
               </Badge>
               <Badge className="bg-emerald-500/20 text-emerald-400 border-emerald-500/30 text-xs">
                 24+ Forensic Combinations
+              </Badge>
+              <Badge className={`text-xs font-mono ${graphData?.provenance === "VERIFIED_ON_CHAIN" ? "bg-cyan-500/20 text-cyan-300 border-cyan-500/30" : "bg-amber-500/15 text-amber-300 border-amber-500/30"}`}>
+                {graphData?.provenance === "VERIFIED_ON_CHAIN" ? "VERIFIED ON-CHAIN" : "SIMULATED FORENSIC CASE"}
               </Badge>
             </div>
             <h1 className="text-3xl font-black tracking-tight mt-2 text-transparent bg-clip-text bg-gradient-to-r from-white via-yellow-200 to-yellow-500">
@@ -1743,16 +1813,16 @@ function GraphContent() {
         </Card>
 
         {/* MAIN GRAPH CANVAS & SIDE INSPECTOR */}
-        <div className={`grid grid-cols-1 ${isFullscreen ? "fixed inset-0 z-50 bg-[#030712] p-6 max-w-none" : "lg:grid-cols-4"} gap-6`}>
+        <div className={`grid grid-cols-1 ${isFullscreen ? "fixed inset-0 z-50 bg-[#000000] p-6 max-w-none" : "lg:grid-cols-4"} gap-6`}>
           {/* LEFT 3 COLS: GRAPH VISUALIZATION CANVAS */}
           <div className={`${isFullscreen ? "col-span-1" : "lg:col-span-3"} flex flex-col gap-4`}>
             <div 
               ref={containerRef}
-              className={`relative w-full ${isFullscreen ? "h-[86vh]" : "h-[640px]"} rounded-2xl bg-[#040813] border border-yellow-500/20 overflow-hidden shadow-[0_0_50px_rgba(0,0,0,0.8)_inset]`}
+              className={`relative w-full ${isFullscreen ? "h-[86vh]" : "h-[680px]"} rounded-2xl bg-[#000000] border border-yellow-500/20 overflow-hidden shadow-[0_0_50px_rgba(0,0,0,0.95)_inset]`}
             >
               {/* BLOCKCHAIN RETRIEVAL LOADING OVERLAY */}
               {isLoading && (
-                <div className="absolute inset-0 z-40 bg-[#030712]/92 backdrop-blur-md flex flex-col items-center justify-center p-6 animate-in fade-in duration-200">
+                <div className="absolute inset-0 z-40 bg-black/95 backdrop-blur-md flex flex-col items-center justify-center p-6 animate-in fade-in duration-200">
                   {/* Rotating Multi-Ring Cybernetic Radar */}
                   <div className="relative w-28 h-28 flex items-center justify-center mb-6">
                     <div className="absolute inset-0 rounded-full border border-cyan-500/30 animate-ping opacity-25" />
@@ -1830,7 +1900,7 @@ function GraphContent() {
               {viewMode === "3d-spatial" ? (
                 <div ref={threeMountRef} className="absolute inset-0 w-full h-full" />
               ) : viewMode === "risk-matrix" ? (
-                <div className="absolute inset-0 p-6 overflow-y-auto bg-[#040813]">
+                <div className="absolute inset-0 p-6 overflow-y-auto bg-[#000000]">
                   <h3 className="text-sm font-bold text-yellow-400 mb-4 uppercase tracking-wider flex items-center gap-2">
                     <Layers className="w-4 h-4" />
                     Forensic Node Risk Breakdown Matrix
@@ -2253,7 +2323,9 @@ function GraphContent() {
                       <div>
                         <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-1 font-semibold flex items-center justify-between">
                           <span>Transaction Ledger ({selectedLink.hashes.length})</span>
-                          <span className="text-[9px] text-yellow-400 font-mono">Verified On-Chain</span>
+                          <span className="text-[9px] text-yellow-400 font-mono">
+                            {graphData?.provenance === "VERIFIED_ON_CHAIN" ? "Verified On-Chain" : "Simulated Forensic Ledger"}
+                          </span>
                         </div>
                         <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
                           {selectedLink.hashes.map((h, idx) => (
@@ -2456,7 +2528,7 @@ function GraphContent() {
 export default function ForensicGraphPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen bg-[#030712] flex items-center justify-center">
+      <div className="min-h-screen bg-[#000000] flex items-center justify-center">
         <div className="w-12 h-12 rounded-full border-4 border-yellow-500/30 border-t-yellow-400 animate-spin" />
       </div>
     }>
