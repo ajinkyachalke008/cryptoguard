@@ -640,8 +640,6 @@ function GraphContent() {
           core: 19,
           halo: 28,
           haloStrokeW: 1.5,
-          iconScale: 0.92,
-          hasIcon: true,
           isSatellite: false,
           glowFilter: "url(#target-glow)",
           priority: 1
@@ -652,8 +650,6 @@ function GraphContent() {
           core: 14.5 + rVar,
           halo: 21 + rVar,
           haloStrokeW: 1.25,
-          iconScale: 0.78,
-          hasIcon: true,
           isSatellite: false,
           glowFilter: "url(#entity-glow)",
           priority: 2
@@ -664,8 +660,6 @@ function GraphContent() {
           core: 10.5 + rVar,
           halo: 15.5 + rVar,
           haloStrokeW: 1.0,
-          iconScale: 0.58,
-          hasIcon: true,
           isSatellite: false,
           glowFilter: "url(#subtle-glow)",
           priority: 3
@@ -677,8 +671,6 @@ function GraphContent() {
           core: satSize,
           halo: satSize + 3.2,
           haloStrokeW: 0.75,
-          iconScale: 0.35,
-          hasIcon: satSize >= 5.8,
           isSatellite: true,
           glowFilter: null,
           priority: 5
@@ -688,8 +680,6 @@ function GraphContent() {
         core: 8.5 + rVar,
         halo: 13 + rVar,
         haloStrokeW: 0.9,
-        iconScale: 0.48,
-        hasIcon: true,
         isSatellite: false,
         glowFilter: "url(#subtle-glow)",
         priority: 4
@@ -1315,7 +1305,7 @@ function GraphContent() {
         .attr("stroke", metrics.isSatellite ? "#000000aa" : "#ffffff66")
         .attr("stroke-width", metrics.isSatellite ? 0.9 : 1.35)
 
-      // Crisp White Inner Ring for Reference Hub Aesthetic
+      // Crisp White Inner Ring for Clean Sphere Depth (No interior glyph icons)
       if (!metrics.isSatellite && metrics.core >= 10) {
         el.append("circle")
           .attr("r", metrics.core - 2.3)
@@ -1323,61 +1313,6 @@ function GraphContent() {
           .attr("stroke", "#ffffff40")
           .attr("stroke-width", 0.7)
           .style("pointer-events", "none")
-      }
-
-      // Tailored White Vector Glyphs Inside Nodes (Skipped on tiny satellite dots)
-      if (metrics.hasIcon) {
-        const iconG = el.append("g")
-          .attr("class", "node-core-icon")
-          .attr("transform", `scale(${metrics.iconScale})`)
-          .style("pointer-events", "none")
-
-        const nt = d.nodeType || ""
-        if (isTarget) {
-          // Shield / Target Crosshair
-          iconG.append("path")
-            .attr("d", "M0 -6.5 L5.5 -4 V1.2 C5.5 4.4 3.1 6.5 0 7.5 C-3.1 6.5 -5.5 4.4 -5.5 1.2 V-4 Z")
-            .attr("fill", "none").attr("stroke", "#ffffff").attr("stroke-width", "1.35").attr("stroke-linejoin", "round")
-          iconG.append("circle").attr("cx", 0).attr("cy", 0.5).attr("r", 1.8).attr("fill", "#ffffff")
-        } else if (nt === "mixer" || nt === "sanctioned_pool") {
-          // Swirl / Privacy Ring
-          iconG.append("circle").attr("cx", 0).attr("cy", 0).attr("r", 4.6).attr("fill", "none").attr("stroke", "#ffffff").attr("stroke-width", "1.2").attr("stroke-dasharray", "7,3")
-          iconG.append("circle").attr("cx", 0).attr("cy", 0).attr("r", 1.8).attr("fill", "#ffffff")
-        } else if (nt === "bridge") {
-          // Cross-Chain Bridge Arc & Nodes
-          iconG.append("path").attr("d", "M-5 2.5 C-3 -3.5 3 -3.5 5 2.5").attr("fill", "none").attr("stroke", "#ffffff").attr("stroke-width", "1.3").attr("stroke-linecap", "round")
-          iconG.append("circle").attr("cx", -4.5).attr("cy", 2.8).attr("r", 1.4).attr("fill", "#ffffff")
-          iconG.append("circle").attr("cx", 4.5).attr("cy", 2.8).attr("r", 1.4).attr("fill", "#ffffff")
-        } else if (nt === "cex" || nt === "otc_broker") {
-          // Bank / Exchange Pillars
-          iconG.append("path").attr("d", "M-5.5 -2 L0 -5.5 L5.5 -2 Z M-4 3.5 V-1 M0 3.5 V-1 M4 3.5 V-1 M-5.5 4.5 H5.5")
-            .attr("fill", "none").attr("stroke", "#ffffff").attr("stroke-width", "1.2").attr("stroke-linecap", "round").attr("stroke-linejoin", "round")
-        } else if (nt === "defi" || nt === "flash_loan_pool" || nt === "market_maker") {
-          // Swap / DeFi Bidirectional Flow
-          iconG.append("path").attr("d", "M-4.5 -2 H4.5 L2.5 -4 M4.5 2 H-4.5 L-2.5 4")
-            .attr("fill", "none").attr("stroke", "#ffffff").attr("stroke-width", "1.25").attr("stroke-linecap", "round").attr("stroke-linejoin", "round")
-        } else if (nt === "contract" || nt === "validator" || nt === "multisig") {
-          // Code / Contract Hex Brackets
-          iconG.append("path").attr("d", "M-2.2 -3.2 L-5 0 L-2.2 3.2 M2.2 -3.2 L5 0 L2.2 3.2")
-            .attr("fill", "none").attr("stroke", "#ffffff").attr("stroke-width", "1.25").attr("stroke-linecap", "round").attr("stroke-linejoin", "round")
-        } else if (nt === "cold_wallet") {
-          // Lock / Vault
-          iconG.append("rect").attr("x", -3.8).attr("y", -0.8).attr("width", 7.6).attr("height", 5.2).attr("rx", 1.2).attr("fill", "none").attr("stroke", "#ffffff").attr("stroke-width", "1.2")
-          iconG.append("path").attr("d", "M-2.2 -0.8 V-2.6 A2.2 2.2 0 0 1 2.2 -2.6 V-0.8").attr("fill", "none").attr("stroke", "#ffffff").attr("stroke-width", "1.2")
-        } else if (nt === "drainer" || nt === "ransomware" || nt === "darknet" || nt === "lazarus_proxy") {
-          // Alert / Threat Bolt
-          iconG.append("path").attr("d", "M0 -5 L5 3.8 H-5 Z M0 -1.5 V1.2 M0 2.6 V2.8")
-            .attr("fill", "none").attr("stroke", "#ffffff").attr("stroke-width", "1.2").attr("stroke-linecap", "round").attr("stroke-linejoin", "round")
-        } else {
-          // Account / Entity Glyph
-          iconG.append("circle").attr("cx", 0).attr("cy", -1.8).attr("r", 1.9).attr("fill", "#ffffff")
-          iconG.append("path")
-            .attr("d", "M-3.4 3.8c0-1.7 1.4-2.7 3.4-2.7s3.4 1 3.4 2.7")
-            .attr("fill", "none")
-            .attr("stroke", "#ffffff")
-            .attr("stroke-width", "1.15")
-            .attr("stroke-linecap", "round")
-        }
       }
     })
 
