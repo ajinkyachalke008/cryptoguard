@@ -9,7 +9,7 @@
 import { ethers } from 'ethers';
 import { web3Service, type OnChainTransfer } from './web3Service';
 import {
-  GRAPH_SPECTRUM_WINGS,
+  assignBranchInterleavedColors,
   type CanonicalAccount,
   type CanonicalTransaction,
   type ForensicActionPlan,
@@ -160,7 +160,6 @@ export async function buildLiveGraphFromOnChain(
   const seenTransferKeys = new Set<string>();
   const fetchedAddresses = new Set<string>();
   const nodeHopDistance = new Map<string, number>([[rootLower, 0]]);
-  const branchSector = new Map<string, number>();
 
   let frontier: string[] = [rootLower];
 
@@ -198,11 +197,6 @@ export async function buildLiveGraphFromOnChain(
 
         if (!nodeHopDistance.has(counterparty) && nodeHopDistance.size < MAX_NODES) {
           nodeHopDistance.set(counterparty, hop + 1);
-          if (hop === 0) {
-            branchSector.set(counterparty, branchSector.size % GRAPH_SPECTRUM_WINGS.length);
-          } else {
-            branchSector.set(counterparty, branchSector.get(parentAddr) ?? 0);
-          }
           const scoreWeight = estimateUsdValue(tx.value, tx.asset) + 1;
           nextCandidates.set(counterparty, (nextCandidates.get(counterparty) || 0) + scoreWeight);
         }
@@ -337,8 +331,8 @@ export async function buildLiveGraphFromOnChain(
     }
   }
 
-  // Build GraphNodes with real role classification, taint scoring & spectrum colors
-  const nodes: GraphNode[] = Array.from(validNodeSet).map((addr, idx) => {
+  // Build GraphNodes with real role classification & taint scoring
+  const nodes: GraphNode[] = Array.from(validNodeSet).map((addr) => {
     const isTarget = addr === rootLower;
     const known = KNOWN_MAINNET_ENTITIES[addr];
     const hop = nodeHopDistance.get(addr) ?? 1;
@@ -375,11 +369,6 @@ export async function buildLiveGraphFromOnChain(
     if (isWashNode && !isInfraNode) {
       riskScore = Math.min(95, Math.max(riskScore + 12, 46));
     }
-
-    const wingIdx = branchSector.get(addr) ?? (idx % GRAPH_SPECTRUM_WINGS.length);
-    const wingShades = GRAPH_SPECTRUM_WINGS[wingIdx];
-    const shadeIdx = (hop + idx) % wingShades.length;
-    const visualColor = isTarget ? '#f59e0b' : wingShades[shadeIdx];
 
     const label = known?.label || (
       isTarget
@@ -426,10 +415,18 @@ export async function buildLiveGraphFromOnChain(
       firstSeen: firstSeenByAddr.get(addr) || new Date().toISOString(),
       lastSeen: lastSeenByAddr.get(addr) || new Date().toISOString(),
       heuristicFlags,
-      evidenceStatus: 'VERIFIED_ON_CHAIN',
-      visualColor
+      evidenceStatus: 'VERIFIED_ON_CHAIN'
     };
     return acc;
+  });
+
+  // Apply unified multi-hue intra-branch interleaving so green/blue/red/violet mix in every branch
+  const seed = computeDeterministicSeed(rootLower);
+  assignBranchInterleavedColors({
+    nodes,
+    edges: canonicalTxs,
+    rootAddress: rootLower,
+    seed,
   });
 
   // Aggregate directed GraphLinks
@@ -499,7 +496,7 @@ export async function buildLiveGraphFromOnChain(
 
   return {
     caseId: `LIVE-${normChain.toUpperCase()}-${rootLower.slice(2, 10).toUpperCase()}`,
-    seed: computeDeterministicSeed(rootLower),
+    seed,
     generationVersion: 'v3.0.0-live-rpc',
     provenance: 'VERIFIED_ON_CHAIN',
     scenarioId: 'live_on_chain',

@@ -138,6 +138,11 @@ describe('LiveGraphBuilder — Real On-Chain Multi-Hop Graph Construction', () =
 
     const hop2Node = graph?.nodes.find(n => n.address.toLowerCase() === hop2Wallet);
     expect(hop2Node).toBeDefined();
+    // Adjacent hop and sibling counterparties must carry distinct interleaved colors
+    expect(hop2Node?.visualColor).toBeDefined();
+    expect(hop2Node?.visualColor).not.toBe(defiNode?.visualColor);
+    expect(new Set([defiNode?.visualColor, cexNode?.visualColor, mixerNode?.visualColor]).size).toBe(3);
+
     // Downstream taint propagation from Tornado Cash exposure on target should elevate downstream risk/flags
     const targetNode = graph?.nodes.find(n => n.address.toLowerCase() === targetWallet);
     expect(targetNode?.riskScore).toBeGreaterThanOrEqual(60);

@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { generateSyntheticCase, projectCaseToGraph } from '../lib/services/canonicalCaseEngine';
+import {
+  generateSyntheticCase,
+  projectCaseToGraph,
+  GRAPH_SPECTRUM_WINGS,
+} from '../lib/services/canonicalCaseEngine';
 
 describe('CanonicalCaseEngine — 5-Hop BFS Graph Projection', () => {
   const targetAddress = '0x1234567890abcdef1234567890abcdef12345678';
@@ -54,5 +58,61 @@ describe('CanonicalCaseEngine — 5-Hop BFS Graph Projection', () => {
     const txGraph = projectCaseToGraph(testCase, sampleTxHash, 3);
     expect(txGraph.nodes.length).toBeGreaterThan(0);
     expect(txGraph.links.length).toBeGreaterThan(0);
+  });
+
+  it('interleaves multiple hue families (green, blue, red, violet, orange) inside every multi-node branch', () => {
+    const hop5Graph = projectCaseToGraph(testCase, targetAddress, 5);
+    const adj = new Map<string, string[]>();
+    hop5Graph.nodes.forEach(n => adj.set(n.id, []));
+    hop5Graph.links.forEach(l => {
+      const s = typeof l.source === 'string' ? l.source : l.source.id;
+      const t = typeof l.target === 'string' ? l.target : l.target.id;
+      adj.get(s)?.push(t);
+      adj.get(t)?.push(s);
+    });
+
+    const colorToFamily = new Map<string, number>();
+    GRAPH_SPECTRUM_WINGS.forEach((shades, famIdx) => {
+      shades.forEach(hex => colorToFamily.set(hex.toLowerCase(), famIdx));
+    });
+
+    const rootId = hop5Graph.target.id;
+    const visited = new Set<string>([rootId]);
+    const branches: Map<string, Set<string>> = new Map();
+    const queue: Array<{ id: string; branch: string }> = [];
+
+    for (const nb of adj.get(rootId) || []) {
+      if (!visited.has(nb)) {
+        visited.add(nb);
+        branches.set(nb, new Set([nb]));
+        queue.push({ id: nb, branch: nb });
+      }
+    }
+
+    let qIdx = 0;
+    while (qIdx < queue.length) {
+      const { id, branch } = queue[qIdx++];
+      for (const nb of adj.get(id) || []) {
+        if (!visited.has(nb)) {
+          visited.add(nb);
+          branches.get(branch)!.add(nb);
+          queue.push({ id: nb, branch });
+        }
+      }
+    }
+
+    const nodeById = new Map(hop5Graph.nodes.map(n => [n.id, n]));
+    const multiNodeBranches = Array.from(branches.values()).filter(set => set.size >= 4);
+    expect(multiNodeBranches.length).toBeGreaterThan(0);
+
+    for (const branchNodes of multiNodeBranches) {
+      const familiesInBranch = new Set<number>();
+      for (const nid of branchNodes) {
+        const hex = (nodeById.get(nid)?.visualColor || '').toLowerCase();
+        const fam = colorToFamily.get(hex);
+        if (fam !== undefined) familiesInBranch.add(fam);
+      }
+      expect(familiesInBranch.size).toBeGreaterThanOrEqual(3);
+    }
   });
 });

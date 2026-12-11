@@ -202,6 +202,82 @@ export const GRAPH_SPECTRUM_WINGS: string[][] = [
   ["#14b8a6", "#06b6d4", "#0ea5e9", "#2563eb"], // Teal / Cyan / Azure
 ];
 
+/**
+ * Interleaves greens, blues, reds, violets, magentas, and amber tones inside
+ * EVERY BFS branch and across sibling counterparties so no branch renders as a
+ * single monochrome cluster block, while keeping connected edges chromatic.
+ */
+export function assignBranchInterleavedColors(params: {
+  nodes: Array<{ address: string; nodeType?: string; visualColor?: string; layer?: number }>;
+  edges: Array<{ source: string; destination: string }>;
+  rootAddress: string;
+  seed: number;
+}): void {
+  const { nodes, edges, rootAddress, seed } = params;
+  const totalFamilies = GRAPH_SPECTRUM_WINGS.length;
+  const rootLower = rootAddress.toLowerCase();
+
+  const adj = new Map<string, string[]>();
+  for (const n of nodes) adj.set(n.address.toLowerCase(), []);
+  for (const tx of edges) {
+    const s = tx.source.toLowerCase();
+    const d = tx.destination.toLowerCase();
+    if (!adj.has(s)) adj.set(s, []);
+    if (!adj.has(d)) adj.set(d, []);
+    if (!adj.get(s)!.includes(d)) adj.get(s)!.push(d);
+    if (!adj.get(d)!.includes(s)) adj.get(d)!.push(s);
+  }
+
+  // Green (4), Cyan/Blue (5), Crimson/Red (2), Violet (0), Magenta (1), Orange/Gold (3)
+  const PREFERRED_HOP_ORDER = [4, 5, 2, 0, 1, 3];
+  const familyMap = new Map<string, number>([[rootLower, 3]]);
+  const hopMap = new Map<string, number>([[rootLower, 0]]);
+  const siblingOrderMap = new Map<string, number>();
+
+  const visited = new Set<string>([rootLower]);
+  const queue: string[] = [rootLower];
+  const baseRotation = Math.abs(seed) % totalFamilies;
+  let globalCounter = 0;
+
+  let qHead = 0;
+  while (qHead < queue.length) {
+    const curr = queue[qHead++];
+    const currHop = hopMap.get(curr) ?? 0;
+    const parentFamily = familyMap.get(curr) ?? 3;
+    const neighbors = (adj.get(curr) || []).filter(nb => !visited.has(nb));
+
+    // Rotate starting hue away from parent so every edge blends across distinct families
+    const available = PREFERRED_HOP_ORDER.filter(f => f !== parentFamily);
+    const startOffset = (baseRotation + currHop * 2 + (globalCounter % available.length)) % available.length;
+
+    neighbors.forEach((nb, childIdx) => {
+      visited.add(nb);
+      const chosenFamily = available[(startOffset + childIdx) % available.length];
+      familyMap.set(nb, chosenFamily);
+      hopMap.set(nb, currHop + 1);
+      siblingOrderMap.set(nb, childIdx);
+      queue.push(nb);
+      globalCounter++;
+    });
+  }
+
+  nodes.forEach((node, idx) => {
+    const addrLower = node.address.toLowerCase();
+    const isTarget = node.nodeType === "target" || addrLower === rootLower;
+    if (isTarget) {
+      node.visualColor = "#f59e0b"; // Radiant Amber-Gold Core Center
+      return;
+    }
+    const addrHash = addrLower.split("").reduce((sum, ch) => sum + ch.charCodeAt(0), 0);
+    const famIdx = familyMap.get(addrLower) ?? PREFERRED_HOP_ORDER[(idx + baseRotation + (addrHash % 6)) % totalFamilies];
+    const shades = GRAPH_SPECTRUM_WINGS[famIdx];
+    const hop = hopMap.get(addrLower) ?? (node.layer || 1);
+    const sib = siblingOrderMap.get(addrLower) ?? idx;
+    const shadeIdx = (hop + sib + (addrHash % shades.length)) % shades.length;
+    node.visualColor = shades[shadeIdx];
+  });
+}
+
 // ═════════════════════════════════════════════════════════════════════════════
 // 2. GLOBAL REGISTRY FOR CROSS-SURFACE CANONICAL CONSISTENCY
 // ═════════════════════════════════════════════════════════════════════════════
@@ -3331,66 +3407,13 @@ export function generateSyntheticCase(options: GenerateCaseOptions): CanonicalFo
   }
 
   // ═════════════════════════════════════════════════════════════════════════
-  // CHROMATIC SPECTRUM CONSTELLATION PALETTE
+  // CHROMATIC SPECTRUM CONSTELLATION PALETTE (INTRA-BRANCH INTERLEAVED HUES)
   // ═════════════════════════════════════════════════════════════════════════
-  const SPECTRUM_WINGS = GRAPH_SPECTRUM_WINGS;
-
-  // Discover BFS branch sectors from cleanTarget
-  const branchMap = new Map<string, number>();
-  const colorAdj = new Map<string, Set<string>>();
-  for (const a of accounts) colorAdj.set(a.address.toLowerCase(), new Set());
-  for (const tx of transactions) {
-    const s = tx.source.toLowerCase();
-    const d = tx.destination.toLowerCase();
-    if (!colorAdj.has(s)) colorAdj.set(s, new Set());
-    if (!colorAdj.has(d)) colorAdj.set(d, new Set());
-    colorAdj.get(s)!.add(d);
-    colorAdj.get(d)!.add(s);
-  }
-
-  const rootLower = cleanTarget.toLowerCase();
-  const rootNeighbors = Array.from(colorAdj.get(rootLower) || []);
-  const visitedColor = new Set<string>([rootLower]);
-  const colorQueue: string[] = [];
-
-  rootNeighbors.forEach((nb, idx) => {
-    const wingIdx = (idx + Math.abs(seed % SPECTRUM_WINGS.length)) % SPECTRUM_WINGS.length;
-    branchMap.set(nb, wingIdx);
-    visitedColor.add(nb);
-    colorQueue.push(nb);
-  });
-
-  let cqHead = 0;
-  while (cqHead < colorQueue.length) {
-    const curr = colorQueue[cqHead++];
-    const currWing = branchMap.get(curr) ?? 0;
-    for (const nb of colorAdj.get(curr) || []) {
-      if (!visitedColor.has(nb)) {
-        visitedColor.add(nb);
-        branchMap.set(nb, currWing);
-        colorQueue.push(nb);
-      }
-    }
-  }
-
-  const finalDistMap = getHopDistances();
-
-  accounts.forEach((acc, i) => {
-    const addrLower = acc.address.toLowerCase();
-    const isTarget = acc.nodeType === "target" || addrLower === rootLower;
-    if (isTarget) {
-      acc.visualColor = "#f59e0b"; // Radiant Amber-Gold Core Center
-      return;
-    }
-
-    const wingIdx = branchMap.get(addrLower) ?? ((i + seed) % SPECTRUM_WINGS.length);
-    const wingShades = SPECTRUM_WINGS[wingIdx];
-    const hop = finalDistMap.get(addrLower) ?? (acc.layer || 1);
-    const addrHash = addrLower.split("").reduce((sum, ch) => sum + ch.charCodeAt(0), 0);
-
-    // Subtle intra-wing shade variation + occasional bridge hue shift for dense depth
-    const shadeIdx = (hop + (addrHash % 4) + i) % wingShades.length;
-    acc.visualColor = wingShades[shadeIdx];
+  assignBranchInterleavedColors({
+    nodes: accounts,
+    edges: transactions,
+    rootAddress: cleanTarget,
+    seed,
   });
 
   // Cross-reference related transactions
