@@ -98,6 +98,8 @@ interface GraphNode {
   contractVerified?: boolean
   layer?: number
   visualColor?: string
+  evidenceStatus?: string
+  heuristicFlags?: string[]
   x?: number
   y?: number
   vx?: number
@@ -277,21 +279,24 @@ function GraphContent() {
   const [loadingLog, setLoadingLog] = useState<string>("eth_getBlockByNumber('latest')")
   const [currentSeed, setCurrentSeed] = useState<number | null>(null)
   const [dataMode, setDataMode] = useState<"auto" | "synthetic">("auto")
+  const [chain, setChain] = useState<string>("ethereum")
   const simulationRef = useRef<any>(null)
   const nodePositionsRef = useRef<Map<string, { x: number; y: number }>>(new Map())
   const d3SelectionsRef = useRef<any>(null)
 
   // ─── Fetch Graph Topology API (Live RPC First + Deterministic Fallback) ──
-  const fetchGraphData = useCallback(async (addr: string, d: number, isFastDepthChange = false, explicitSeed?: number, modeOverride?: "auto" | "synthetic") => {
+  const fetchGraphData = useCallback(async (addr: string, d: number, isFastDepthChange = false, explicitSeed?: number, modeOverride?: "auto" | "synthetic", chainOverride?: string) => {
     const seedToUse = explicitSeed !== undefined ? explicitSeed : currentSeed
     const seedQuery = seedToUse ? `&seed=${seedToUse}` : ""
     const effectiveMode = modeOverride || dataMode
     const modeQuery = `&mode=${effectiveMode}`
+    const effectiveChain = chainOverride || chain
+    const chainQuery = `&chain=${encodeURIComponent(effectiveChain)}`
 
     if (isFastDepthChange) {
       // Immediate, zero-delay update for hop-depth slider navigation
       try {
-        const res = await fetch(`/api/graph?address=${encodeURIComponent(addr)}&depth=${d}${seedQuery}${modeQuery}`)
+        const res = await fetch(`/api/graph?address=${encodeURIComponent(addr)}&depth=${d}${seedQuery}${modeQuery}${chainQuery}`)
         if (!res.ok) throw new Error("Failed to fetch graph data")
         const data = await res.json()
         setGraphData(data)
@@ -317,11 +322,11 @@ function GraphContent() {
     setIsLoading(true)
     nodePositionsRef.current.clear()
     setLoadingProgress(18)
-    setLoadingStage(effectiveMode === "synthetic" ? "Synthesizing asymmetric forensic motif topology..." : "Querying EVM asset transfers & reconstructing counterparty clusters...")
-    setLoadingLog(effectiveMode === "synthetic" ? `[GRAPH] Generating BFS scenario (target: ${addr.slice(0, 10)}…, depth: ${d})` : `[RPC] alchemy_getAssetTransfers(address: ${addr.slice(0, 10)}…, depth: ${d})`)
+    setLoadingStage(effectiveMode === "synthetic" ? "Synthesizing asymmetric forensic motif topology..." : `Querying ${effectiveChain.toUpperCase()} asset transfers & reconstructing counterparty clusters...`)
+    setLoadingLog(effectiveMode === "synthetic" ? `[GRAPH] Generating BFS scenario (target: ${addr.slice(0, 10)}…, depth: ${d})` : `[RPC] alchemy_getAssetTransfers(chain: ${effectiveChain}, address: ${addr.slice(0, 10)}…, depth: ${d})`)
 
     // Start background network fetch concurrently
-    const networkPromise = fetch(`/api/graph?address=${encodeURIComponent(addr)}&depth=${d}${seedQuery}${modeQuery}`)
+    const networkPromise = fetch(`/api/graph?address=${encodeURIComponent(addr)}&depth=${d}${seedQuery}${modeQuery}${chainQuery}`)
       .then(res => {
         if (!res.ok) throw new Error("Failed to fetch graph data")
         return res.json()
@@ -369,7 +374,7 @@ function GraphContent() {
       setIsLoading(false)
       setLoadingProgress(0)
     }
-  }, [currentSeed, dataMode])
+  }, [currentSeed, dataMode, chain])
 
   const handleExplore = (targetAddr?: string) => {
     const addr = (targetAddr || address).trim()
@@ -695,33 +700,208 @@ function GraphContent() {
     let simulation: any
 
     if (viewMode === "hierarchical-tree") {
-      const layerSpacing = (width - 120) / 5
-      nodesCopy.forEach(n => {
-        const l = n.layer !== undefined ? n.layer : n.nodeType === "victim" ? 0 : n.nodeType === "target" ? 1 : n.nodeType === "mixer" || n.nodeType === "bridge" ? 2 : n.nodeType === "peel_hop" ? 3 : 4
-        n.fx = 70 + l * layerSpacing
+      // ═══════════════════════════════════════════════════════════
+      // FORENSIC SANKEY FUND-FLOW TREE (6 STAGES + BARYCENTER Y)
+      // ═══════════════════════════════════════════════════════════
+      const stageLabels = [
+        "Origin / Victims",
+        "Primary Subject",
+        "Mixers / Bridges / DeFi",
+        "Peel & Layering",
+        "Exchange / Custody",
+        "Terminal Sinks"
+      ]
+      const colPadding = 85
+      const layerSpacing = (width - colPadding * 2) / 5
+
+      // Stage guide columns & labels on background canvas
+      stageLabels.forEach((lbl, colIdx) => {
+        const colX = colPadding + colIdx * layerSpacing
+        bgLayer.append("line")
+          .attr("x1", colX).attr("y1", 38)
+          .attr("x2", colX).attr("y2", height - 24)
+          .attr("stroke", "#ffffff12")
+          .attr("stroke-width", 1)
+          .attr("stroke-dasharray", "3,5")
+        bgLayer.append("text")
+          .attr("x", colX).attr("y", 24)
+          .attr("text-anchor", "middle")
+          .attr("fill", "#6b7280")
+          .attr("font-size", "9px")
+          .attr("font-weight", "700")
+          .attr("letter-spacing", "0.08em")
+          .text(lbl.toUpperCase())
       })
+
+      const targetId = (nodesCopy.find(n => n.nodeType === "target") || nodesCopy[0])?.id || ""
+      const inLinksMap = new Map<string, string[]>()
+      const outLinksMap = new Map<string, string[]>()
+      nodesCopy.forEach(n => {
+        inLinksMap.set(n.id, [])
+        outLinksMap.set(n.id, [])
+      })
+      linksCopy.forEach(l => {
+        const sId = typeof l.source === "object" ? (l.source as any).id : l.source
+        const tId = typeof l.target === "object" ? (l.target as any).id : l.target
+        outLinksMap.get(sId)?.push(tId)
+        inLinksMap.get(tId)?.push(sId)
+      })
+
+      // BFS column assignment centered on target (col 1) or victim (col 0)
+      const colMap = new Map<string, number>()
+      colMap.set(targetId, 1)
+      ;(inLinksMap.get(targetId) || []).forEach(srcId => {
+        if (!colMap.has(srcId)) colMap.set(srcId, 0)
+      })
+      const qTree: string[] = [targetId]
+      let qh = 0
+      while (qh < qTree.length) {
+        const cur = qTree[qh++]
+        const curCol = colMap.get(cur) ?? 1
+        for (const nxt of outLinksMap.get(cur) || []) {
+          if (!colMap.has(nxt)) {
+            colMap.set(nxt, Math.min(5, curCol + 1))
+            qTree.push(nxt)
+          }
+        }
+      }
+
+      const buckets: any[][] = [[], [], [], [], [], []]
+      nodesCopy.forEach(n => {
+        let col = colMap.get(n.id)
+        if (col === undefined) {
+          col = n.nodeType === "victim" ? 0
+            : n.nodeType === "target" ? 1
+              : n.nodeType === "mixer" || n.nodeType === "sanctioned_pool" || n.nodeType === "bridge" || n.nodeType === "defi" ? 2
+                : n.nodeType === "peel_hop" || n.nodeType === "otc_broker" ? 3
+                  : n.nodeType === "cex" || n.nodeType === "cold_wallet" ? 4
+                    : Math.min(5, Math.max(0, n.layer ?? 4))
+        }
+        ;(n as any)._treeCol = col
+        n.fx = colPadding + col * layerSpacing
+        buckets[col].push(n)
+      })
+
+      // Barycenter sort top-to-bottom within each stage column
+      const nodeYTarget = new Map<string, number>()
+      buckets.forEach((colNodes, colIdx) => {
+        colNodes.sort((a, b) => {
+          if (colIdx > 0) {
+            const parentsA = (inLinksMap.get(a.id) || []).filter(p => nodeYTarget.has(p))
+            const parentsB = (inLinksMap.get(b.id) || []).filter(p => nodeYTarget.has(p))
+            const meanA = parentsA.length ? parentsA.reduce((s, p) => s + nodeYTarget.get(p)!, 0) / parentsA.length : (b.riskScore - a.riskScore)
+            const meanB = parentsB.length ? parentsB.reduce((s, p) => s + nodeYTarget.get(p)!, 0) / parentsB.length : (a.riskScore - b.riskScore)
+            if (Math.abs(meanA - meanB) > 1) return meanA - meanB
+          }
+          return (b.riskScore + b.volume * 0.0001) - (a.riskScore + a.volume * 0.0001)
+        })
+        const usableH = Math.max(240, height - 110)
+        colNodes.forEach((n, idx) => {
+          const yPos = colNodes.length === 1
+            ? height / 2
+            : 65 + (idx / Math.max(1, colNodes.length - 1)) * usableH
+          n.y = yPos
+          nodeYTarget.set(n.id, yPos)
+        })
+      })
+
       simulation = d3.forceSimulation(nodesCopy as any)
-        .force("link", d3.forceLink(linksCopy).id((d: any) => d.id).distance(75))
-        .force("charge", d3.forceManyBody().strength(-180))
-        .force("y", d3.forceY(height / 2).strength(0.35))
-        .force("collide", d3.forceCollide().radius(32))
+        .force("link", d3.forceLink(linksCopy).id((d: any) => d.id).distance(95).strength(0.22))
+        .force("charge", d3.forceManyBody().strength(-130))
+        .force("y", d3.forceY((d: any) => nodeYTarget.get(d.id) ?? height / 2).strength(0.75))
+        .force("collide", d3.forceCollide().radius((d: any) => getNodeMetrics(d).halo + 8))
     } else if (viewMode === "radial-ego") {
+      // ═══════════════════════════════════════════════════════════
+      // CONCENTRIC BFS HOP-ORBIT RADIAL EGO WITH BRANCH WEDGES
+      // ═══════════════════════════════════════════════════════════
       const cx = width / 2, cy = height / 2
+      const adjRad = new Map<string, string[]>()
+      nodesCopy.forEach(n => adjRad.set(n.id, []))
+      linksCopy.forEach(l => {
+        const sId = typeof l.source === "object" ? (l.source as any).id : l.source
+        const tId = typeof l.target === "object" ? (l.target as any).id : l.target
+        adjRad.get(sId)?.push(tId)
+        adjRad.get(tId)?.push(sId)
+      })
+
+      const targetId = (nodesCopy.find(n => n.nodeType === "target") || nodesCopy[0])?.id || ""
+      const hopMap = new Map<string, number>([[targetId, 0]])
+      const branchRoot = new Map<string, string>()
+      ;(adjRad.get(targetId) || []).forEach(nb => branchRoot.set(nb, nb))
+
+      const qRad: string[] = [targetId]
+      let qr = 0
+      while (qr < qRad.length) {
+        const cur = qRad[qr++]
+        const hd = hopMap.get(cur)!
+        for (const nb of adjRad.get(cur) || []) {
+          if (!hopMap.has(nb)) {
+            hopMap.set(nb, Math.min(4, hd + 1))
+            branchRoot.set(nb, branchRoot.get(cur) || nb)
+            qRad.push(nb)
+          }
+        }
+      }
+
+      const maxRingR = Math.min(width, height) * 0.43
+      const ringRadii = [0, maxRingR * 0.30, maxRingR * 0.56, maxRingR * 0.79, maxRingR]
+
+      // Draw subtle concentric forensic hop orbit circles on pure black
+      ;[1, 2, 3, 4].forEach(hopIdx => {
+        const rr = ringRadii[hopIdx]
+        bgLayer.append("circle")
+          .attr("cx", cx).attr("cy", cy).attr("r", rr)
+          .attr("fill", "none")
+          .attr("stroke", hopIdx === 1 ? "#ffd70022" : "#ffffff12")
+          .attr("stroke-width", hopIdx === 1 ? 1.2 : 0.9)
+          .attr("stroke-dasharray", "4,6")
+        bgLayer.append("text")
+          .attr("x", cx + 6).attr("y", cy - rr - 4)
+          .attr("fill", "#6b7280")
+          .attr("font-size", "9px")
+          .attr("font-weight", "700")
+          .text(`HOP ${hopIdx}`)
+      })
+
+      // Subtree-weighted angular wedge placement per 1-hop branch
+      const branchCounts = new Map<string, number>()
+      branchRoot.forEach(r => branchCounts.set(r, (branchCounts.get(r) || 0) + 1))
+      const uniqueBranches = Array.from(new Set(Array.from(branchRoot.values())))
+      const totalBranchNodes = Math.max(1, Array.from(branchCounts.values()).reduce((a, b) => a + b, 0))
+      const branchWedge = new Map<string, { mid: number; span: number }>()
+      let cursorAngle = -Math.PI / 2
+      uniqueBranches.forEach(br => {
+        const share = ((branchCounts.get(br) || 1) / totalBranchNodes) * Math.PI * 2
+        branchWedge.set(br, { mid: cursorAngle + share / 2, span: Math.max(0.24, share) })
+        cursorAngle += share
+      })
+
+      const radialAnchor = new Map<string, { x: number; y: number; r: number }>()
       nodesCopy.forEach((n, i) => {
-        if (n.nodeType === "target") {
+        if (n.id === targetId || n.nodeType === "target") {
           n.fx = cx; n.fy = cy
+          radialAnchor.set(n.id, { x: cx, y: cy, r: 0 })
         } else {
-          const r = n.riskLevel === "critical" ? 130 : n.riskLevel === "high" ? 210 : n.riskLevel === "medium" ? 290 : 360
-          const angle = (i / nodesCopy.length) * 2 * Math.PI
-          n.x = cx + r * Math.cos(angle)
-          n.y = cy + r * Math.sin(angle)
+          const h = hopMap.get(n.id) ?? Math.min(4, Math.max(1, n.layer ?? 2))
+          const r = ringRadii[h] || ringRadii[4]
+          const br = branchRoot.get(n.id)
+          const wedge = br ? branchWedge.get(br) : undefined
+          const jitter = ((i % 9) - 4) * 0.08
+          const angle = wedge ? wedge.mid + jitter * Math.min(1.6, wedge.span) : (i / nodesCopy.length) * Math.PI * 2
+          const ax = cx + r * Math.cos(angle)
+          const ay = cy + r * Math.sin(angle)
+          n.x = ax; n.y = ay
+          radialAnchor.set(n.id, { x: ax, y: ay, r })
         }
       })
+
       simulation = d3.forceSimulation(nodesCopy as any)
-        .force("link", d3.forceLink(linksCopy).id((d: any) => d.id).distance(85))
-        .force("charge", d3.forceManyBody().strength(-150))
-        .force("r", d3.forceRadial((d: any) => d.nodeType === "target" ? 0 : d.riskLevel === "critical" ? 130 : d.riskLevel === "high" ? 210 : 290, cx, cy).strength(0.8))
-        .force("collide", d3.forceCollide().radius(26))
+        .force("link", d3.forceLink(linksCopy).id((d: any) => d.id).distance(78).strength(0.28))
+        .force("charge", d3.forceManyBody().strength(-135))
+        .force("r", d3.forceRadial((d: any) => radialAnchor.get(d.id)?.r ?? ringRadii[2], cx, cy).strength(0.9))
+        .force("x", d3.forceX((d: any) => radialAnchor.get(d.id)?.x ?? cx).strength(0.18))
+        .force("y", d3.forceY((d: any) => radialAnchor.get(d.id)?.y ?? cy).strength(0.18))
+        .force("collide", d3.forceCollide().radius((d: any) => getNodeMetrics(d).halo + 6))
     } else {
       // ═══════════════════════════════════════════════════════════
       // ASYMMETRIC COMMUNITY-DRIVEN CONSTELLATION LAYOUT
@@ -914,7 +1094,7 @@ function GraphContent() {
       ;(l as any)._curveTotal = linkPairCount.get(pairKey) || 1
     })
 
-    // Varied natural curvature: chains stay sleek/straight, cross-links arc gracefully
+    // Varied natural curvature: Sankey cubic S-curves in Hierarchical Tree, organic arcs in Force/Radial
     const computeArcPath = (d: any) => {
       const sx = d.source.x ?? 0, sy = d.source.y ?? 0
       const tx = d.target.x ?? 0, ty = d.target.y ?? 0
@@ -924,6 +1104,15 @@ function GraphContent() {
 
       const total = d._curveTotal || 1
       const idx = d._curveIdx || 0
+
+      if (viewMode === "hierarchical-tree") {
+        const spanX = Math.max(40, Math.abs(dx) * 0.52)
+        const multiOffset = total > 1 ? (idx - (total - 1) / 2) * 18 : 0
+        const c1x = sx + (dx >= 0 ? spanX : -spanX)
+        const c2x = tx - (dx >= 0 ? spanX : -spanX)
+        return `M${sx},${sy}C${c1x},${sy + multiOffset} ${c2x},${ty + multiOffset} ${tx},${ty}`
+      }
+
       const hash = (((d.source.id?.length || 1) * 31 + (d.target.id?.length || 1) * 17) % 7)
       const curveSign = hash % 2 === 0 ? 1 : -1
 
@@ -940,7 +1129,7 @@ function GraphContent() {
       return `M${sx},${sy}Q${midX},${midY} ${tx},${ty}`
     }
 
-    // Mid-path Arrow Transform (t = 0.52 on quadratic bezier)
+    // Mid-path Arrow Transform (cubic derivative for hierarchical-tree, quadratic derivative otherwise)
     const computeArrowTransform = (d: any) => {
       const sx = d.source.x ?? 0, sy = d.source.y ?? 0
       const tx = d.target.x ?? 0, ty = d.target.y ?? 0
@@ -950,6 +1139,21 @@ function GraphContent() {
 
       const total = d._curveTotal || 1
       const idx = d._curveIdx || 0
+
+      if (viewMode === "hierarchical-tree") {
+        const spanX = Math.max(40, Math.abs(dx) * 0.52)
+        const multiOffset = total > 1 ? (idx - (total - 1) / 2) * 18 : 0
+        const c1x = sx + (dx >= 0 ? spanX : -spanX), c1y = sy + multiOffset
+        const c2x = tx - (dx >= 0 ? spanX : -spanX), c2y = ty + multiOffset
+        const t = 0.5, mt = 0.5
+        const px = mt*mt*mt*sx + 3*mt*mt*t*c1x + 3*mt*t*t*c2x + t*t*t*tx
+        const py = mt*mt*mt*sy + 3*mt*mt*t*c1y + 3*mt*t*t*c2y + t*t*t*ty
+        const dpx = 3*mt*mt*(c1x - sx) + 6*mt*t*(c2x - c1x) + 3*t*t*(tx - c2x)
+        const dpy = 3*mt*mt*(c1y - sy) + 6*mt*t*(c2y - c1y) + 3*t*t*(ty - c2y)
+        const angle = Math.atan2(dpy, dpx) * (180 / Math.PI)
+        return `translate(${px},${py}) rotate(${angle})`
+      }
+
       const hash = (((d.source.id?.length || 1) * 31 + (d.target.id?.length || 1) * 17) % 7)
       const curveSign = hash % 2 === 0 ? 1 : -1
 
@@ -976,15 +1180,15 @@ function GraphContent() {
       return `translate(${px},${py}) rotate(${angle})`
     }
 
-    // Fine Gradient Hairline Constellation Links
+    // Fine Gradient Hairline Constellation Links with Log-Scaled Value Weight
     const link = linkGroup.selectAll("path.edge-main")
       .data(linksCopy)
       .enter().append("path")
       .attr("class", "edge-main")
       .attr("fill", "none")
       .attr("stroke", (d: any) => `url(#${d._gradId})`)
-      .attr("stroke-width", (d: any) => d.value > 150000 ? 1.55 : d.value > 35000 ? 1.15 : 0.72)
-      .attr("stroke-opacity", (d: any) => d.value > 150000 ? 0.80 : d.value > 35000 ? 0.62 : 0.44)
+      .attr("stroke-width", (d: any) => Math.min(2.65, Math.max(0.68, 0.45 + Math.log10(Math.max(100, d.value || 100)) * 0.28)))
+      .attr("stroke-opacity", (d: any) => d.value > 150000 ? 0.86 : d.value > 35000 ? 0.66 : 0.46)
 
     // Wide invisible hit-area for effortless hover & click detection
     const hitarea = linkGroup.selectAll("path.edge-hitarea")
@@ -1069,6 +1273,18 @@ function GraphContent() {
           .attr("stroke", "#ffd70044")
           .attr("stroke-width", 1.5)
           .attr("stroke-dasharray", "4, 4")
+      } else if (
+        d.riskScore >= 85 ||
+        (d.heuristicFlags || []).includes("SANCTIONED_COUNTERPARTY_EXPOSURE") ||
+        (d.heuristicFlags || []).includes("OFAC_SANCTION_MATCH")
+      ) {
+        // High-Risk / Tainted Warning Halo Ring
+        el.append("circle")
+          .attr("r", metrics.halo + 4.5)
+          .attr("fill", "none")
+          .attr("stroke", d.riskScore >= 85 ? "#ef444466" : "#f9731655")
+          .attr("stroke-width", 1.15)
+          .attr("stroke-dasharray", "2, 4")
       }
 
       // Outer Selection Ring (Toggled on selected node)
@@ -1508,46 +1724,103 @@ function GraphContent() {
         dLight.position.set(200, 200, 200)
         scene.add(dLight)
 
-        // 3D Nodes Group
+        // 3D Force-Directed Spring Constellation Solver (55 iterations)
         const nodesGroup = new THREE.Group()
         const nodePositions = new Map<string, any>()
+        const nodeVelocities = new Map<string, any>()
         const nodeColor3D = new Map<string, number>()
+        const clickableMeshes: Array<{ mesh: any; node: GraphNode }> = []
 
+        const N3 = filteredData.nodes.length
         filteredData.nodes.forEach((n, i) => {
           const isTarget = n.nodeType === "target"
-          const r = isTarget ? 0 : 75 + (n.layer || 2) * 24 + (i % 5) * 12
-          const theta = (i / filteredData.nodes.length) * Math.PI * 2
-          const phi = ((i % 7) - 3) * 0.35
-          const pos = isTarget 
-            ? new THREE.Vector3(0, 0, 0)
-            : new THREE.Vector3(r * Math.cos(theta), r * Math.sin(phi), r * Math.sin(theta))
+          const angle = (i / Math.max(1, N3)) * Math.PI * 2.39996 // golden angle spiral seed
+          const r = isTarget ? 0 : 45 + (n.layer || 2) * 28 + (i % 4) * 14
+          const z = isTarget ? 0 : ((n.layer || 2) - 2.5) * 32 + Math.sin(i * 1.7) * 26
+          nodePositions.set(
+            n.id,
+            isTarget
+              ? new THREE.Vector3(0, 0, 0)
+              : new THREE.Vector3(r * Math.cos(angle), r * Math.sin(angle), z)
+          )
+          nodeVelocities.set(n.id, new THREE.Vector3(0, 0, 0))
+        })
 
-          nodePositions.set(n.id, pos)
+        // Relax positions with 3D Coulomb repulsion + Hookean edge springs
+        const nodeIds3D = filteredData.nodes.map(n => n.id)
+        const targetIds3D = new Set(filteredData.nodes.filter(n => n.nodeType === "target").map(n => n.id))
+        const deltaVec = new THREE.Vector3()
+        for (let iter = 0; iter < 55; iter++) {
+          const cooling = 1 - iter / 65
+          // Pairwise repulsion (capped cleanly for <= 120 nodes)
+          for (let a = 0; a < nodeIds3D.length; a++) {
+            const pA = nodePositions.get(nodeIds3D[a])!
+            const vA = nodeVelocities.get(nodeIds3D[a])!
+            for (let b = a + 1; b < nodeIds3D.length; b++) {
+              const pB = nodePositions.get(nodeIds3D[b])!
+              const vB = nodeVelocities.get(nodeIds3D[b])!
+              deltaVec.subVectors(pA, pB)
+              const distSq = Math.max(120, deltaVec.lengthSq())
+              const repForce = (2600 / distSq) * cooling
+              deltaVec.normalize().multiplyScalar(repForce)
+              vA.add(deltaVec)
+              vB.sub(deltaVec)
+            }
+          }
+          // Edge spring attraction + mild center pull
+          filteredData.links.forEach(l => {
+            const sId = typeof l.source === "object" ? (l.source as any).id : l.source
+            const tId = typeof l.target === "object" ? (l.target as any).id : l.target
+            const pS = nodePositions.get(sId), pT = nodePositions.get(tId)
+            const vS = nodeVelocities.get(sId), vT = nodeVelocities.get(tId)
+            if (!pS || !pT || !vS || !vT) return
+            deltaVec.subVectors(pT, pS)
+            const dist = Math.max(1, deltaVec.length())
+            const spring = (dist - 58) * 0.055 * cooling
+            deltaVec.normalize().multiplyScalar(spring)
+            vS.add(deltaVec)
+            vT.sub(deltaVec)
+          })
+          nodeIds3D.forEach(id => {
+            if (targetIds3D.has(id)) return
+            const p = nodePositions.get(id)!
+            const v = nodeVelocities.get(id)!
+            v.addScaledVector(p, -0.025 * cooling)
+            v.multiplyScalar(0.82)
+            p.add(v)
+          })
+        }
+
+        filteredData.nodes.forEach((n) => {
+          const isTarget = n.nodeType === "target"
+          const pos = nodePositions.get(n.id)!
 
           // Node Sphere
-          const sz = isTarget ? 6.5 : n.riskScore >= 85 ? 4.8 : 3.0
+          const sz = isTarget ? 6.5 : n.riskScore >= 85 ? 4.8 : n.riskScore >= 60 ? 3.8 : 2.8
           const colorHex = n.visualColor
             ? parseInt(n.visualColor.replace("#", "0x"), 16)
             : (n.riskScore >= 85 ? 0xff2020 : n.riskScore >= 60 ? 0xff8c00 : n.riskScore >= 30 ? 0xffdd57 : 0x00e676)
           nodeColor3D.set(n.id, colorHex)
           const sphere = new THREE.Mesh(
             new THREE.SphereGeometry(sz, 16, 16),
-            new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.28, metalness: 0.2 })
+            new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.28, metalness: 0.25, emissive: colorHex, emissiveIntensity: isTarget ? 0.35 : 0.14 })
           )
           sphere.position.copy(pos)
+          sphere.userData = { nodeData: n }
+          clickableMeshes.push({ mesh: sphere, node: n })
           nodesGroup.add(sphere)
 
           // Halo Ring
           const ring = new THREE.Mesh(
             new THREE.RingGeometry(sz * 1.35, sz * 1.75, 20),
-            new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.42, side: THREE.DoubleSide })
+            new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.45, side: THREE.DoubleSide })
           )
           ring.position.copy(pos)
           ring.lookAt(camera.position)
           nodesGroup.add(ring)
         })
 
-        // 3D Chromatic Links
+        // 3D Vertex-Gradient Chromatic Links
         filteredData.links.forEach(l => {
           const sId = typeof l.source === "object" ? (l.source as any).id : l.source
           const tId = typeof l.target === "object" ? (l.target as any).id : l.target
@@ -1555,12 +1828,17 @@ function GraphContent() {
           const p2 = nodePositions.get(tId)
           if (!p1 || !p2) return
 
+          const cStart = new THREE.Color(nodeColor3D.get(sId) || 0x06b6d4)
+          const cEnd = new THREE.Color(nodeColor3D.get(tId) || 0x00e5ff)
           const geom = new THREE.BufferGeometry().setFromPoints([p1, p2])
-          const lineCol = nodeColor3D.get(tId) || nodeColor3D.get(sId) || 0x00e5ff
+          geom.setAttribute(
+            "color",
+            new THREE.BufferAttribute(new Float32Array([cStart.r, cStart.g, cStart.b, cEnd.r, cEnd.g, cEnd.b]), 3)
+          )
           const mat = new THREE.LineBasicMaterial({
-            color: lineCol,
+            vertexColors: true,
             transparent: true,
-            opacity: 0.45
+            opacity: l.value > 150000 ? 0.78 : l.value > 35000 ? 0.56 : 0.38
           })
           const line = new THREE.Line(geom, mat)
           nodesGroup.add(line)
@@ -1568,24 +1846,49 @@ function GraphContent() {
 
         scene.add(nodesGroup)
 
-        // Mouse Drag Orbit Controls
-        let dragging = false, pX = 0, pY = 0
-        const onDown = (e: MouseEvent) => { dragging = true; pX = e.clientX; pY = e.clientY }
-        const onUp = () => { dragging = false }
+        // Mouse Drag Orbit + Scroll Zoom + Raycaster Node Selection
+        const raycaster = new THREE.Raycaster()
+        const pointer = new THREE.Vector2()
+        let dragging = false, moved = false, pX = 0, pY = 0
+        const onDown = (e: MouseEvent) => { dragging = true; moved = false; pX = e.clientX; pY = e.clientY }
+        const onUp = (e: MouseEvent) => {
+          const wasClick = dragging && !moved
+          dragging = false
+          if (wasClick && mount) {
+            const rect = mount.getBoundingClientRect()
+            pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1
+            pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1
+            raycaster.setFromCamera(pointer, camera)
+            const hits = raycaster.intersectObjects(clickableMeshes.map(m => m.mesh), false)
+            if (hits.length > 0) {
+              const picked = hits[0].object?.userData?.nodeData as GraphNode | undefined
+              if (picked) {
+                setSelectedNode(picked)
+                setSelectedLink(null)
+              }
+            }
+          }
+        }
         const onMove = (e: MouseEvent) => {
           if (!dragging) return
+          if (Math.abs(e.clientX - pX) > 2 || Math.abs(e.clientY - pY) > 2) moved = true
           nodesGroup.rotation.y += (e.clientX - pX) * 0.005
           nodesGroup.rotation.x += (e.clientY - pY) * 0.005
           pX = e.clientX; pY = e.clientY
         }
+        const onWheel = (e: WheelEvent) => {
+          e.preventDefault()
+          camera.position.z = Math.max(140, Math.min(820, camera.position.z + e.deltaY * 0.35))
+        }
         mount.addEventListener("mousedown", onDown)
+        mount.addEventListener("wheel", onWheel, { passive: false })
         window.addEventListener("mouseup", onUp)
         window.addEventListener("mousemove", onMove)
 
         const animate = () => {
           if (dead) return
           raf = requestAnimationFrame(animate)
-          if (!dragging) nodesGroup.rotation.y += 0.002
+          if (!dragging) nodesGroup.rotation.y += 0.0018
           renderer.render(scene, camera)
         }
         animate()
@@ -1594,6 +1897,7 @@ function GraphContent() {
           dead = true
           cancelAnimationFrame(raf)
           mount.removeEventListener("mousedown", onDown)
+          mount.removeEventListener("wheel", onWheel)
           window.removeEventListener("mouseup", onUp)
           window.removeEventListener("mousemove", onMove)
           renderer.dispose()
@@ -1677,6 +1981,22 @@ function GraphContent() {
 
           {/* QUICK PRESETS, MODE & RANDOMIZE BUTTONS */}
           <div className="flex items-center gap-2 flex-wrap">
+            <Select value={chain} onValueChange={(nextChain) => {
+              setChain(nextChain)
+              fetchGraphData(address, depth[0], false, undefined, dataMode, nextChain)
+            }}>
+              <SelectTrigger className="w-[140px] bg-black/80 border-cyan-500/30 text-xs text-cyan-300 h-9">
+                <SelectValue placeholder="Network" />
+              </SelectTrigger>
+              <SelectContent className="bg-black/95 border-cyan-500/30 text-xs">
+                <SelectItem value="ethereum">Ethereum</SelectItem>
+                <SelectItem value="polygon">Polygon</SelectItem>
+                <SelectItem value="arbitrum">Arbitrum</SelectItem>
+                <SelectItem value="optimism">Optimism</SelectItem>
+                <SelectItem value="base">Base</SelectItem>
+              </SelectContent>
+            </Select>
+
             <div className="flex items-center bg-black/80 border border-white/15 rounded-lg p-0.5 text-[11px]">
               <button
                 type="button"
@@ -1972,12 +2292,19 @@ function GraphContent() {
                 <div ref={threeMountRef} className="absolute inset-0 w-full h-full" />
               ) : viewMode === "risk-matrix" ? (
                 <div className="absolute inset-0 p-6 overflow-y-auto bg-[#000000]">
-                  <h3 className="text-sm font-bold text-yellow-400 mb-4 uppercase tracking-wider flex items-center gap-2">
-                    <Layers className="w-4 h-4" />
-                    Forensic Node Risk Breakdown Matrix
-                  </h3>
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-sm font-bold text-yellow-400 uppercase tracking-wider flex items-center gap-2">
+                      <Layers className="w-4 h-4" />
+                      Forensic Node Risk Breakdown Matrix (Sorted by Risk &amp; Volume)
+                    </h3>
+                    <span className="text-[11px] text-gray-400 font-mono">
+                      Chain: {chain.toUpperCase()} · {filteredData.nodes.length} Entities
+                    </span>
+                  </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {filteredData.nodes.map(n => (
+                    {[...filteredData.nodes]
+                      .sort((a, b) => b.riskScore - a.riskScore || b.volume - a.volume)
+                      .map(n => (
                       <div 
                         key={n.id} 
                         onClick={() => setSelectedNode(n)}
@@ -1985,13 +2312,38 @@ function GraphContent() {
                           selectedNode?.id === n.id ? "border-yellow-500 bg-yellow-500/10 shadow-[0_0_15px_#ffd70033]" : "border-white/10 bg-white/5 hover:border-white/20"
                         }`}
                       >
-                        <div className="flex items-center justify-between mb-1.5">
-                          <span className="text-xs font-bold text-white truncate max-w-[180px]">{n.label}</span>
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: n.visualColor || riskColors[n.riskLevel] }}
+                            />
+                            <span className="text-xs font-bold text-white truncate max-w-[180px]">{n.label}</span>
+                          </div>
                           <Badge style={{ backgroundColor: `${riskColors[n.riskLevel]}25`, color: riskColors[n.riskLevel], border: `1px solid ${riskColors[n.riskLevel]}60` }}>
                             {n.riskScore}/100 · {n.riskLevel.toUpperCase()}
                           </Badge>
                         </div>
                         <div className="text-[11px] text-gray-400 font-mono truncate mb-2">{n.address}</div>
+                        <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                          {n.evidenceStatus && (
+                            <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold border ${
+                              n.evidenceStatus === "VERIFIED_ON_CHAIN"
+                                ? "bg-cyan-500/15 text-cyan-300 border-cyan-500/30"
+                                : "bg-yellow-500/15 text-yellow-300 border-yellow-500/30"
+                            }`}>
+                              {n.evidenceStatus === "VERIFIED_ON_CHAIN" ? "VERIFIED ON-CHAIN" : "SIMULATED"}
+                            </span>
+                          )}
+                          {(n.heuristicFlags || [])
+                            .filter(f => f !== "VERIFIED_ON_CHAIN" && !f.startsWith("SATELLITE_"))
+                            .slice(0, 2)
+                            .map(flag => (
+                              <span key={flag} className="text-[9px] px-1.5 py-0.5 rounded bg-red-500/15 text-red-300 border border-red-500/30 font-mono">
+                                {flag}
+                              </span>
+                            ))}
+                        </div>
                         <div className="flex items-center justify-between text-[11px] text-gray-300">
                           <span>Volume: <strong className="text-yellow-400">${n.volume.toLocaleString()}</strong></span>
                           <span>Txs: <strong className="text-white">{n.transactionCount}</strong></span>

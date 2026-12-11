@@ -138,5 +138,48 @@ describe('LiveGraphBuilder — Real On-Chain Multi-Hop Graph Construction', () =
 
     const hop2Node = graph?.nodes.find(n => n.address.toLowerCase() === hop2Wallet);
     expect(hop2Node).toBeDefined();
+    // Downstream taint propagation from Tornado Cash exposure on target should elevate downstream risk/flags
+    const targetNode = graph?.nodes.find(n => n.address.toLowerCase() === targetWallet);
+    expect(targetNode?.riskScore).toBeGreaterThanOrEqual(60);
+    expect(targetNode?.heuristicFlags).toContain('SANCTIONED_COUNTERPARTY_EXPOSURE');
+  });
+
+  it('supports Arbitrum/Polygon/Base chain normalization in live RPC graph lookups', async () => {
+    vi.stubEnv('ALCHEMY_API_KEY', 'test-alchemy-key');
+
+    const fakeFetch = vi.fn().mockImplementation((url: string, opts: any) => {
+      expect(url).toContain('arb-mainnet.g.alchemy.com');
+      const body = JSON.parse(opts.body);
+      const filter = body.params?.[0] || {};
+      if ((filter.fromAddress || '').toLowerCase() === targetWallet) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({
+            result: {
+              transfers: [
+                {
+                  hash: '0x' + 'e'.repeat(64),
+                  from: targetWallet,
+                  to: counterpartyA,
+                  value: 100,
+                  asset: 'ARB',
+                  category: 'erc20',
+                  blockNum: '0x200000',
+                  metadata: { blockTimestamp: '2026-10-05T12:00:00.000Z' }
+                }
+              ]
+            }
+          })
+        });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ result: { transfers: [] } }) });
+    });
+
+    vi.stubGlobal('fetch', fakeFetch);
+
+    const arbGraph = await buildLiveGraphFromOnChain(targetWallet, 'arbitrum', 4);
+    expect(arbGraph).not.toBeNull();
+    expect(arbGraph?.provenance).toBe('VERIFIED_ON_CHAIN');
+    expect(arbGraph?.nodes.length).toBe(2);
   });
 });
