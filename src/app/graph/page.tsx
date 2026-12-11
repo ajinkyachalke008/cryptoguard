@@ -620,11 +620,6 @@ function GraphContent() {
     // Clone data for D3 mutation
     const nodesCopy = filteredData.nodes.map(d => ({ ...d }))
     const linksCopy = filteredData.links.map(d => ({ ...d }))
-    const nodeColorById = new Map<string, string>()
-    nodesCopy.forEach(n => {
-      const col = n.visualColor || nodeTypeColors[n.nodeType || ""] || riskColors[n.riskLevel] || "#6366f1"
-      nodeColorById.set(n.id, col)
-    })
 
     // ═══════════════════════════════════════════════════════════════
     // REFERENCE CONSTELLATION NODE HIERARCHY
@@ -1056,10 +1051,8 @@ function GraphContent() {
     const arrowsGroup = g.append("g").attr("class", "arrows-layer")
 
     const edgeGradients = linksCopy.map((l, i) => {
-      const sId = typeof l.source === "object" ? (l.source as any).id : l.source
-      const tId = typeof l.target === "object" ? (l.target as any).id : l.target
-      const sCol = nodeColorById.get(sId) || "#a855f7"
-      const tCol = nodeColorById.get(tId) || "#06b6d4"
+      const sCol = "#f59e0b" // Warm Amber-Gold Origin
+      const tCol = "#ffd700" // Radiant Neon Gold Destination
       const gradId = `edge-grad-${i}`
       const grad = defs.append("linearGradient")
         .attr("id", gradId)
@@ -1535,8 +1528,8 @@ function GraphContent() {
       let strokeOpacity = d.value > 150000 ? 0.94 : d.value > 35000 ? 0.84 : 0.72
 
       if (isSelected) {
-        strokeColor = "#ffffff"
-        strokeWidth = 2.8
+        strokeColor = "#fde047"
+        strokeWidth = 2.9
         strokeOpacity = 1.0
       } else if (isOnPath) {
         strokeColor = "#ffd700"
@@ -1568,11 +1561,11 @@ function GraphContent() {
       )
       const isOnPath = activePath.length > 0 && activePath.includes(sId) && activePath.includes(tId)
 
-      let fillColor = d._tCol || "#e2e8f0"
+      let fillColor = d._tCol || "#ffd700"
       let opacity = 0.78
 
       if (isSelected) {
-        fillColor = "#ffffff"
+        fillColor = "#fde047"
         opacity = 1.0
       } else if (isOnPath) {
         fillColor = "#ffd700"
@@ -1761,7 +1754,7 @@ function GraphContent() {
           nodesGroup.add(ring)
         })
 
-        // 3D Vertex-Gradient Chromatic Links
+        // 3D Radiant Golden Links
         filteredData.links.forEach(l => {
           const sId = typeof l.source === "object" ? (l.source as any).id : l.source
           const tId = typeof l.target === "object" ? (l.target as any).id : l.target
@@ -1769,8 +1762,8 @@ function GraphContent() {
           const p2 = nodePositions.get(tId)
           if (!p1 || !p2) return
 
-          const cStart = new THREE.Color(nodeColor3D.get(sId) || 0x06b6d4)
-          const cEnd = new THREE.Color(nodeColor3D.get(tId) || 0x00e5ff)
+          const cStart = new THREE.Color(0xf59e0b)
+          const cEnd = new THREE.Color(0xffd700)
           const geom = new THREE.BufferGeometry().setFromPoints([p1, p2])
           geom.setAttribute(
             "color",
