@@ -71,7 +71,8 @@ import {
   Dices,
   ListTodo,
   FileText,
-  Radio
+  Radio,
+  X
 } from "lucide-react"
 import { toast } from "sonner"
 import * as d3 from "d3"
@@ -79,6 +80,17 @@ import * as d3 from "d3"
 type RiskLevel = "low" | "medium" | "high" | "critical"
 type GraphViewMode = "2d-force" | "3d-spatial" | "hierarchical-tree" | "radial-ego" | "risk-matrix"
 type TemporalStage = "all" | "genesis" | "target" | "mixers" | "peeling" | "offramps"
+type GraphTopologyMotif = "adaptive" | "peel_cascade" | "starburst_drainer" | "mixer_mesh" | "bridge_multiverse" | "sybil_ring_mesh"
+
+interface GraphPossibilityItem {
+  id: string
+  title: string
+  subtitle: string
+  motif: GraphTopologyMotif
+  combination: string
+  seed: number
+  graph: GraphData
+}
 
 interface GraphNode {
   id: string
@@ -202,6 +214,9 @@ const PRESET_GROUPS = [
       { label: "🕷️ LockBit Ransomware Multi-Tier Extortion", address: "0x3845badAde8e6dFF049820680d1F14bD3903a5d0", scenario: "critical" },
       { label: "🏛️ Darknet Narcotics Escrow & Tumbler", address: "0x1111111254fb6c44bac0bed2854e76f90643097d", scenario: "critical" },
       { label: "🏴‍☠️ SIM-Swap Executive Wallet Takeover", address: "0x4b16c5de96eb2117bbe5fd171e4d203624b014aa", scenario: "critical" },
+      { label: "∞ Infinite Token Mint Protocol Exploit", address: "0x3d9819210a31b4961b30ef54be2aed79b9c9cd3b", scenario: "critical" },
+      { label: "💸 DeFi Liquidity Pool Rug Pull", address: "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c", scenario: "critical" },
+      { label: "🐷 Pig Butchering Syndicate Hub", address: "0x3301374f17f4ffb4e87c050a97b2eb6a70e7e1f4", scenario: "critical" },
     ]
   },
   {
@@ -214,6 +229,8 @@ const PRESET_GROUPS = [
       { label: "⚠️ High-Volume High-Risk Offshore CEX", address: "0x28c6c06298d514db089934071355e5743bf21d60", scenario: "high" },
       { label: "🏦 Unlicensed P2P OTC Stablecoin Brokerage", address: "0x47ac0fb4f2d84898e4d9e7b4dab3c24507a6d503", scenario: "high" },
       { label: "🎰 High-Roller Crypto Casino Tumbler", address: "0xa090e606e30bd747d4e6245a1517ebe430f0057e", scenario: "high" },
+      { label: "💍 Split Peel Ring Structuring Network", address: "0x5c69bee701ef814a2b6a3edd4b1652cb9cc5aa6f", scenario: "high" },
+      { label: "🚫 OFAC Sanctioned Entity Relay Cluster", address: "0x1da5821544e25c636c1417ba96ade4cf6d2f9b5a", scenario: "high" },
     ]
   },
   {
@@ -224,6 +241,7 @@ const PRESET_GROUPS = [
       { label: "📦 Unverified Proxy Contract Execution", address: "0x514910771af9ca656af840dff83e8264ecf986ca", scenario: "medium" },
       { label: "⛽ High-Velocity Gas Subsidized Bot Cluster", address: "0x7a250d5630b4cf539739df2c5dacb4c659f2488d", scenario: "medium" },
       { label: "🧱 Flashbots Private Miner Bribe Relay", address: "0x00000000000000adc04c56bf30ac9d3c0aaf14dc", scenario: "medium" },
+      { label: "✨ Address Poisoning / Dusting Attack", address: "0x000000000000000000000000000000000000dead", scenario: "medium" },
     ]
   },
   {
@@ -235,6 +253,26 @@ const PRESET_GROUPS = [
       { label: "🏢 Tier-1 KYC Market Maker (Wintermute)", address: "0xdbf5e9c5206d0db70a90108bf936da60221dc080", scenario: "clean" },
     ]
   }
+]
+
+const TOPOLOGY_MOTIFS: Array<{ id: GraphTopologyMotif; label: string; desc: string }> = [
+  { id: "adaptive", label: "Adaptive Constellation", desc: "Balanced multi-cluster archetype topology" },
+  { id: "peel_cascade", label: "3-Spine Peel Cascade", desc: "Long serpentine peel chains + cold stashes" },
+  { id: "starburst_drainer", label: "Drainer Starburst Fan", desc: "High fan-in victim sweep into distribution spokes" },
+  { id: "mixer_mesh", label: "Nested Mixer Mesh", desc: "Interconnected privacy pools & closed exit loops" },
+  { id: "bridge_multiverse", label: "Bridge Multiverse", desc: "6-chain cross-bridge settlement clusters" },
+  { id: "sybil_ring_mesh", label: "Sybil Wash Rings", desc: "Circular bot rings + shared gas faucets" },
+]
+
+const THREAT_COMBINATIONS: Array<{ id: string; label: string; defaultMotif: GraphTopologyMotif }> = [
+  { id: "", label: "Single Scenario (No Fusion)", defaultMotif: "adaptive" },
+  { id: "drainer+tornado_cash", label: "Phishing Drainer + Tornado Cash", defaultMotif: "starburst_drainer" },
+  { id: "lazarus+stargate+layerzero", label: "Lazarus APT + Stargate + LayerZero", defaultMotif: "bridge_multiverse" },
+  { id: "nested_mixer+split_peel_ring", label: "Nested Mixer + Split Peel Rings", defaultMotif: "peel_cascade" },
+  { id: "flash_loan+wash_trading+sybil", label: "Flash Loan + Wash Ring + Sybil", defaultMotif: "sybil_ring_mesh" },
+  { id: "pig_butchering+otc_brokerage+offshore_cex", label: "Pig Butchering + OTC + Offshore CEX", defaultMotif: "adaptive" },
+  { id: "tornado_cash+darknet+offshore_cex", label: "Mixer + Darknet Escrow + CEX", defaultMotif: "mixer_mesh" },
+  { id: "ransomware+stargate+split_peel_ring", label: "Ransomware + Cross-Bridge + Peel", defaultMotif: "peel_cascade" },
 ]
 
 const TEMPORAL_STAGES: { id: TemporalStage; title: string; subtitle: string; icon: string; layer: number[] }[] = [
@@ -280,23 +318,41 @@ function GraphContent() {
   const [currentSeed, setCurrentSeed] = useState<number | null>(null)
   const [dataMode, setDataMode] = useState<"auto" | "synthetic">("auto")
   const [chain, setChain] = useState<string>("ethereum")
+  const [motif, setMotif] = useState<GraphTopologyMotif>("adaptive")
+  const [combination, setCombination] = useState<string>("")
+  const [possibilities, setPossibilities] = useState<GraphPossibilityItem[]>([])
+  const [showPossibilities, setShowPossibilities] = useState(false)
+  const [isLoadingPossibilities, setIsLoadingPossibilities] = useState(false)
   const simulationRef = useRef<any>(null)
   const nodePositionsRef = useRef<Map<string, { x: number; y: number }>>(new Map())
   const d3SelectionsRef = useRef<any>(null)
 
   // ─── Fetch Graph Topology API (Live RPC First + Deterministic Fallback) ──
-  const fetchGraphData = useCallback(async (addr: string, d: number, isFastDepthChange = false, explicitSeed?: number, modeOverride?: "auto" | "synthetic", chainOverride?: string) => {
+  const fetchGraphData = useCallback(async (
+    addr: string,
+    d: number,
+    isFastDepthChange = false,
+    explicitSeed?: number,
+    modeOverride?: "auto" | "synthetic",
+    chainOverride?: string,
+    motifOverride?: GraphTopologyMotif,
+    combinationOverride?: string
+  ) => {
     const seedToUse = explicitSeed !== undefined ? explicitSeed : currentSeed
     const seedQuery = seedToUse ? `&seed=${seedToUse}` : ""
     const effectiveMode = modeOverride || dataMode
     const modeQuery = `&mode=${effectiveMode}`
     const effectiveChain = chainOverride || chain
     const chainQuery = `&chain=${encodeURIComponent(effectiveChain)}`
+    const effectiveMotif = motifOverride !== undefined ? motifOverride : motif
+    const motifQuery = effectiveMotif && effectiveMotif !== "adaptive" ? `&motif=${encodeURIComponent(effectiveMotif)}` : ""
+    const effectiveCombination = combinationOverride !== undefined ? combinationOverride : combination
+    const combinationQuery = effectiveCombination ? `&combination=${encodeURIComponent(effectiveCombination)}` : ""
 
     if (isFastDepthChange) {
       // Immediate, zero-delay update for hop-depth slider navigation
       try {
-        const res = await fetch(`/api/graph?address=${encodeURIComponent(addr)}&depth=${d}${seedQuery}${modeQuery}${chainQuery}`)
+        const res = await fetch(`/api/graph?address=${encodeURIComponent(addr)}&depth=${d}${seedQuery}${modeQuery}${chainQuery}${motifQuery}${combinationQuery}`)
         if (!res.ok) throw new Error("Failed to fetch graph data")
         const data = await res.json()
         setGraphData(data)
@@ -326,7 +382,7 @@ function GraphContent() {
     setLoadingLog(effectiveMode === "synthetic" ? `[GRAPH] Generating BFS scenario (target: ${addr.slice(0, 10)}…, depth: ${d})` : `[RPC] alchemy_getAssetTransfers(chain: ${effectiveChain}, address: ${addr.slice(0, 10)}…, depth: ${d})`)
 
     // Start background network fetch concurrently
-    const networkPromise = fetch(`/api/graph?address=${encodeURIComponent(addr)}&depth=${d}${seedQuery}${modeQuery}${chainQuery}`)
+    const networkPromise = fetch(`/api/graph?address=${encodeURIComponent(addr)}&depth=${d}${seedQuery}${modeQuery}${chainQuery}${motifQuery}${combinationQuery}`)
       .then(res => {
         if (!res.ok) throw new Error("Failed to fetch graph data")
         return res.json()
@@ -374,7 +430,38 @@ function GraphContent() {
       setIsLoading(false)
       setLoadingProgress(0)
     }
-  }, [currentSeed, dataMode, chain])
+  }, [currentSeed, dataMode, chain, motif, combination])
+
+  // ─── Generate 6 Graph Possibilities & Threat Combinations Side-by-Side ──
+  const fetchPossibilities = async (shuffleSeed = false) => {
+    setShowPossibilities(true)
+    setIsLoadingPossibilities(true)
+    try {
+      const seedParam = shuffleSeed ? `&seed=${Math.floor(Math.random() * 899999) + 100000}` : ""
+      const res = await fetch(
+        `/api/graph?address=${encodeURIComponent(address)}&depth=${depth[0]}&chain=${encodeURIComponent(chain)}&possibilities=1${seedParam}`
+      )
+      if (!res.ok) throw new Error("Failed to generate graph possibilities")
+      const json = await res.json()
+      setPossibilities(json.possibilities || [])
+    } catch {
+      toast.error("Could not synthesize multi-graph possibilities")
+    } finally {
+      setIsLoadingPossibilities(false)
+    }
+  }
+
+  const applyPossibility = (item: GraphPossibilityItem) => {
+    setDataMode("synthetic")
+    setMotif(item.motif)
+    setCombination(item.combination)
+    setCurrentSeed(item.seed)
+    setGraphData(item.graph)
+    if (item.graph.nodes?.length) setSelectedNode(item.graph.nodes[0])
+    setSelectedLink(null)
+    setActivePath([])
+    toast.success(`Loaded graph: ${item.title} (${item.graph.nodes.length} nodes)`)
+  }
 
   const handleExplore = (targetAddr?: string) => {
     const addr = (targetAddr || address).trim()
@@ -387,18 +474,22 @@ function GraphContent() {
     fetchGraphData(addr, depth[0], false, undefined, dataMode)
   }
 
-  // 🎲 Randomize Unique Scenario Permutation
+  // 🎲 Randomize Unique Scenario, Motif & Threat Combination Permutation
   const handleRandomize = () => {
     const allPresets = PRESET_GROUPS.flatMap(g => g.presets)
     const randomPreset = allPresets[Math.floor(Math.random() * allPresets.length)]
+    const randomMotif = TOPOLOGY_MOTIFS[Math.floor(Math.random() * TOPOLOGY_MOTIFS.length)].id
+    const randomCombo = THREAT_COMBINATIONS[Math.floor(Math.random() * THREAT_COMBINATIONS.length)].id
     const newSeed = Math.floor(Math.random() * 899999) + 100000
     setDataMode("synthetic")
     setCurrentSeed(newSeed)
+    setMotif(randomMotif)
+    setCombination(randomCombo)
     setAddress(randomPreset.address)
     const randomDepth = Math.floor(Math.random() * 2) + 4
     setDepth([randomDepth])
-    fetchGraphData(randomPreset.address, randomDepth, false, newSeed, "synthetic")
-    toast.success(`Generated permutation: ${randomPreset.label}`)
+    fetchGraphData(randomPreset.address, randomDepth, false, newSeed, "synthetic", chain, randomMotif, randomCombo)
+    toast.success(`New possibility: ${randomMotif.replace(/_/g, " ")}${randomCombo ? ` · ${randomCombo}` : ""}`)
   }
 
   useEffect(() => {
@@ -1960,8 +2051,8 @@ function GraphContent() {
               setAddress(val)
               fetchGraphData(val, depth[0], false, undefined, dataMode)
             }}>
-              <SelectTrigger className="w-[320px] bg-black/80 border-yellow-500/30 text-xs text-yellow-300">
-                <SelectValue placeholder="⚡ Select 24+ Forensic Scenarios" />
+              <SelectTrigger className="w-[290px] bg-black/80 border-yellow-500/30 text-xs text-yellow-300 h-9">
+                <SelectValue placeholder="⚡ Select 28 Forensic Scenarios" />
               </SelectTrigger>
               <SelectContent className="bg-black/95 border-yellow-500/30 text-xs max-h-80">
                 {PRESET_GROUPS.map(grp => (
@@ -1979,11 +2070,25 @@ function GraphContent() {
               </SelectContent>
             </Select>
 
+            <Button
+              onClick={() => (showPossibilities ? setShowPossibilities(false) : fetchPossibilities(false))}
+              variant="outline"
+              className={`border-yellow-500/40 text-xs h-9 ${
+                showPossibilities
+                  ? "bg-yellow-500 text-black font-bold hover:bg-yellow-400"
+                  : "text-yellow-300 hover:bg-yellow-500/20"
+              }`}
+              title="Generate and compare 6 different graph structures & combinations side-by-side"
+            >
+              <Sparkles className="w-4 h-4 mr-1.5" />
+              6 Possibilities
+            </Button>
+
             <Button 
               onClick={handleRandomize}
               variant="outline"
               className="border-yellow-500/40 text-yellow-300 hover:bg-yellow-500/20 text-xs h-9"
-              title="Generate Random Procedural Forensic Permutation"
+              title="Generate Random Topology, Threat Combination & Seed Permutation"
             >
               <Dices className="w-4 h-4 mr-1.5 text-yellow-400" />
               Randomize
@@ -2082,7 +2187,201 @@ function GraphContent() {
               ))}
             </div>
           </CardContent>
+
+          {/* GRAPH MOTIF & THREAT COMBINATION STRIP */}
+          <div className="px-4 pb-3 pt-0 flex flex-wrap items-center gap-3 border-t border-white/5 mt-0.5 pt-2.5">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-mono text-gray-400 uppercase tracking-wider">Structure:</span>
+              <Select
+                value={motif}
+                onValueChange={(nextMotif) => {
+                  const m = nextMotif as GraphTopologyMotif
+                  setDataMode("synthetic")
+                  setMotif(m)
+                  fetchGraphData(address, depth[0], false, currentSeed ?? undefined, "synthetic", chain, m, combination)
+                }}
+              >
+                <SelectTrigger className="w-[210px] bg-black/80 border-yellow-500/30 text-xs text-yellow-200 h-8">
+                  <SelectValue placeholder="Topology Motif" />
+                </SelectTrigger>
+                <SelectContent className="bg-black/95 border-yellow-500/30 text-xs">
+                  {TOPOLOGY_MOTIFS.map(m => (
+                    <SelectItem key={m.id} value={m.id} className="text-xs">
+                      {m.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-mono text-gray-400 uppercase tracking-wider">Combination:</span>
+              <Select
+                value={combination || "__single__"}
+                onValueChange={(val) => {
+                  const nextCombo = val === "__single__" ? "" : val
+                  const presetMatch = THREAT_COMBINATIONS.find(c => c.id === nextCombo)
+                  const nextMotif = presetMatch && nextCombo ? presetMatch.defaultMotif : motif
+                  setDataMode("synthetic")
+                  setCombination(nextCombo)
+                  setMotif(nextMotif)
+                  fetchGraphData(address, depth[0], false, currentSeed ?? undefined, "synthetic", chain, nextMotif, nextCombo)
+                }}
+              >
+                <SelectTrigger className="w-[270px] bg-black/80 border-yellow-500/30 text-xs text-yellow-200 h-8">
+                  <SelectValue placeholder="Threat Combination" />
+                </SelectTrigger>
+                <SelectContent className="bg-black/95 border-yellow-500/30 text-xs">
+                  {THREAT_COMBINATIONS.map(c => (
+                    <SelectItem key={c.id || "__single__"} value={c.id || "__single__"} className="text-xs">
+                      {c.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {(motif !== "adaptive" || combination) && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setMotif("adaptive")
+                  setCombination("")
+                  fetchGraphData(address, depth[0], false, undefined, dataMode, chain, "adaptive", "")
+                }}
+                className="h-8 text-[11px] text-gray-400 hover:text-yellow-300"
+              >
+                <RotateCcw className="w-3 h-3 mr-1" />
+                Reset Combination
+              </Button>
+            )}
+          </div>
         </Card>
+
+        {/* ─── MULTI-GRAPH POSSIBILITIES & COMBINATIONS GALLERY ────────────── */}
+        {showPossibilities && (
+          <Card className="bg-[#000000] border-yellow-500/40 shadow-[0_0_30px_#ffd70015]">
+            <CardHeader className="p-4 border-b border-yellow-500/20 flex flex-row items-center justify-between gap-3">
+              <div>
+                <CardTitle className="text-sm font-bold text-yellow-300 flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-yellow-400" />
+                  Multi-Graph Possibilities &amp; Combinations Studio
+                </CardTitle>
+                <CardDescription className="text-[11px] text-gray-400">
+                  Compare 6 distinct structural topologies and fused threat combinations. Click any constellation card to open it on the main canvas.
+                </CardDescription>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={isLoadingPossibilities}
+                  onClick={() => fetchPossibilities(true)}
+                  className="border-yellow-500/40 text-yellow-300 hover:bg-yellow-500/20 text-xs h-8"
+                >
+                  {isLoadingPossibilities ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" /> : <Dices className="w-3.5 h-3.5 mr-1.5" />}
+                  Shuffle 6 More
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setShowPossibilities(false)}
+                  className="text-gray-400 hover:text-white h-8 w-8 p-0"
+                  title="Close Possibilities Studio"
+                >
+                  <X className="w-4 h-4" />
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="p-4">
+              {isLoadingPossibilities ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {Array.from({ length: 6 }).map((_, idx) => (
+                    <div key={idx} className="h-48 rounded-xl bg-white/5 border border-yellow-500/15 animate-pulse" />
+                  ))}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {possibilities.map((item) => {
+                    const miniNodes = item.graph.nodes || []
+                    const miniLinks = item.graph.links || []
+                    const posMap = new Map<string, { x: number; y: number }>()
+                    const W = 260, H = 115, CX = W / 2, CY = H / 2
+                    miniNodes.forEach((n, idx) => {
+                      if (n.nodeType === "target" || idx === 0) {
+                        posMap.set(n.id, { x: CX, y: CY })
+                      } else {
+                        const ring = ((n.layer || 2) / 5) * 44 + 10
+                        const ang = ((idx * 137.508 + item.seed) % 360) * (Math.PI / 180)
+                        posMap.set(n.id, { x: CX + ring * 1.9 * Math.cos(ang), y: CY + ring * 0.95 * Math.sin(ang) })
+                      }
+                    })
+                    const riskScore = item.graph.stats?.riskScore ?? 75
+
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => applyPossibility(item)}
+                        className="text-left p-3 rounded-xl bg-[#000000] border border-yellow-500/25 hover:border-yellow-400 hover:shadow-[0_0_20px_#ffd70022] transition-all group"
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <span className="text-xs font-bold text-white group-hover:text-yellow-300 truncate">{item.title}</span>
+                          <Badge className="text-[10px] bg-yellow-500/15 text-yellow-300 border border-yellow-500/40 shrink-0">
+                            Risk {riskScore}
+                          </Badge>
+                        </div>
+                        <p className="text-[10px] text-gray-400 truncate mb-2">{item.subtitle}</p>
+                        <div className="rounded-lg bg-black border border-white/10 overflow-hidden mb-2">
+                          <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-28 block">
+                            {miniLinks.slice(0, 120).map((l, lIdx) => {
+                              const sId = typeof l.source === "object" ? (l.source as any).id : l.source
+                              const tId = typeof l.target === "object" ? (l.target as any).id : l.target
+                              const p1 = posMap.get(sId)
+                              const p2 = posMap.get(tId)
+                              if (!p1 || !p2) return null
+                              return (
+                                <line
+                                  key={lIdx}
+                                  x1={p1.x}
+                                  y1={p1.y}
+                                  x2={p2.x}
+                                  y2={p2.y}
+                                  stroke="#ffd700"
+                                  strokeOpacity={0.55}
+                                  strokeWidth={0.85}
+                                />
+                              )
+                            })}
+                            {miniNodes.slice(0, 90).map((n) => {
+                              const p = posMap.get(n.id)
+                              if (!p) return null
+                              const r = n.nodeType === "target" ? 4.5 : n.riskScore >= 80 ? 3.0 : 2.1
+                              return (
+                                <circle
+                                  key={n.id}
+                                  cx={p.x}
+                                  cy={p.y}
+                                  r={r}
+                                  fill={n.visualColor || "#ffd700"}
+                                />
+                              )
+                            })}
+                          </svg>
+                        </div>
+                        <div className="flex items-center justify-between text-[10px] font-mono text-gray-400">
+                          <span className="text-yellow-400/90">{item.motif}</span>
+                          <span>{miniNodes.length} nodes · {miniLinks.length} links</span>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
 
         {/* ─── TEMPORAL TIMELINE STEPPER (RECENT ➔ OLD PROGRESSION) ────────── */}
         <Card className="bg-[#090d16]/95 border-yellow-500/30 backdrop-blur-md shadow-2xl overflow-hidden">

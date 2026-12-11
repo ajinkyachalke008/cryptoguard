@@ -108,6 +108,14 @@ export interface ForensicActionPlan {
   legalJurisdiction?: string;
 }
 
+export type GraphTopologyMotif =
+  | "adaptive"
+  | "peel_cascade"
+  | "starburst_drainer"
+  | "mixer_mesh"
+  | "bridge_multiverse"
+  | "sybil_ring_mesh";
+
 export interface CanonicalForensicCase {
   caseId: string; // e.g. "CASE-SIM-TORNADO-839102"
   seed: number;
@@ -115,6 +123,8 @@ export interface CanonicalForensicCase {
   provenance: "SIMULATED_FORENSIC_CASE";
   scenarioId: string;
   scenarioName: string;
+  motif?: GraphTopologyMotif;
+  combination?: string;
   category: string;
   targetAddress: string;
   chain: string;
@@ -185,12 +195,24 @@ export interface ProjectedGraphData {
   generationVersion: string;
   provenance: "VERIFIED_ON_CHAIN" | "SIMULATED_FORENSIC_CASE";
   scenarioId: string;
+  motif?: GraphTopologyMotif;
+  combination?: string;
   nodes: GraphNode[];
   links: GraphLink[];
   stats: GraphStats;
   actionPlan: ForensicActionPlan[];
   target: CanonicalAccount;
   allTransactions: CanonicalTransaction[];
+}
+
+export interface GraphPossibility {
+  id: string;
+  title: string;
+  subtitle: string;
+  motif: GraphTopologyMotif;
+  combination: string;
+  seed: number;
+  graph: ProjectedGraphData;
 }
 
 export const GRAPH_SPECTRUM_WINGS: string[][] = [
@@ -231,6 +253,7 @@ export function assignBranchInterleavedColors(params: {
   // Green (4), Cyan/Blue (5), Crimson/Red (2), Violet (0), Magenta (1), Orange/Gold (3)
   const PREFERRED_HOP_ORDER = [4, 5, 2, 0, 1, 3];
   const familyMap = new Map<string, number>([[rootLower, 3]]);
+  const parentFamMap = new Map<string, number>();
   const hopMap = new Map<string, number>([[rootLower, 0]]);
   const siblingOrderMap = new Map<string, number>();
 
@@ -244,16 +267,18 @@ export function assignBranchInterleavedColors(params: {
     const curr = queue[qHead++];
     const currHop = hopMap.get(curr) ?? 0;
     const parentFamily = familyMap.get(curr) ?? 3;
+    const grandparentFamily = parentFamMap.get(curr);
     const neighbors = (adj.get(curr) || []).filter(nb => !visited.has(nb));
 
-    // Rotate starting hue away from parent so every edge blends across distinct families
-    const available = PREFERRED_HOP_ORDER.filter(f => f !== parentFamily);
-    const startOffset = (baseRotation + currHop * 2 + (globalCounter % available.length)) % available.length;
+    // Exclude both parent and grandparent families so linear chains sweep >= 3 hues without 2-color bounce
+    const available = PREFERRED_HOP_ORDER.filter(f => f !== parentFamily && f !== grandparentFamily);
+    const startOffset = (baseRotation + currHop + (globalCounter % available.length)) % available.length;
 
     neighbors.forEach((nb, childIdx) => {
       visited.add(nb);
       const chosenFamily = available[(startOffset + childIdx) % available.length];
       familyMap.set(nb, chosenFamily);
+      parentFamMap.set(nb, parentFamily);
       hopMap.set(nb, currHop + 1);
       siblingOrderMap.set(nb, childIdx);
       queue.push(nb);
@@ -292,9 +317,15 @@ const canonicalAccountRegistry: Map<string, CanonicalAccount> = g.__canonicalAcc
 const canonicalTxRegistry: Map<string, CanonicalTransaction> = g.__canonicalTxRegistry;
 
 export function registerCanonicalCase(c: CanonicalForensicCase): void {
+  const motifKey = c.motif || "adaptive";
+  const combKey = c.combination || "";
   canonicalCaseRegistry.set(c.caseId, c);
-  canonicalCaseRegistry.set(`${c.targetAddress.toLowerCase()}:${c.scenarioId}:${c.seed}`, c);
-  canonicalCaseRegistry.set(`${c.targetAddress.toLowerCase()}:${c.seed}`, c);
+  canonicalCaseRegistry.set(`${c.targetAddress.toLowerCase()}:${c.scenarioId}:${c.seed}:${motifKey}:${combKey}`, c);
+  canonicalCaseRegistry.set(`${c.targetAddress.toLowerCase()}:${c.seed}:${motifKey}:${combKey}`, c);
+  if (motifKey === "adaptive" && !combKey) {
+    canonicalCaseRegistry.set(`${c.targetAddress.toLowerCase()}:${c.scenarioId}:${c.seed}`, c);
+    canonicalCaseRegistry.set(`${c.targetAddress.toLowerCase()}:${c.seed}`, c);
+  }
   for (const acc of c.accounts) {
     canonicalAccountRegistry.set(acc.address.toLowerCase(), acc);
   }
@@ -324,12 +355,27 @@ export function findCanonicalTransaction(idOrHash: string): CanonicalTransaction
   return canonicalTxRegistry.get(idOrHash.toLowerCase()) || canonicalTxRegistry.get(idOrHash);
 }
 
-export function getCachedCanonicalCase(targetAddress: string, seed: number, scenarioId?: string): CanonicalForensicCase | undefined {
+export function getCachedCanonicalCase(
+  targetAddress: string,
+  seed: number,
+  scenarioId?: string,
+  motif: GraphTopologyMotif = "adaptive",
+  combination: string = ""
+): CanonicalForensicCase | undefined {
   if (scenarioId) {
-    const scMatch = canonicalCaseRegistry.get(`${targetAddress.toLowerCase()}:${scenarioId.toLowerCase()}:${seed}`);
-    if (scMatch) return scMatch;
+    const exactMatch = canonicalCaseRegistry.get(`${targetAddress.toLowerCase()}:${scenarioId.toLowerCase()}:${seed}:${motif}:${combination}`);
+    if (exactMatch) return exactMatch;
   }
-  return canonicalCaseRegistry.get(`${targetAddress.toLowerCase()}:${seed}`);
+  const comboMatch = canonicalCaseRegistry.get(`${targetAddress.toLowerCase()}:${seed}:${motif}:${combination}`);
+  if (comboMatch) return comboMatch;
+  if (motif === "adaptive" && !combination) {
+    if (scenarioId) {
+      const legacySc = canonicalCaseRegistry.get(`${targetAddress.toLowerCase()}:${scenarioId.toLowerCase()}:${seed}`);
+      if (legacySc) return legacySc;
+    }
+    return canonicalCaseRegistry.get(`${targetAddress.toLowerCase()}:${seed}`);
+  }
+  return undefined;
 }
 
 // Connect canonical lookup into forensicEngine
@@ -369,16 +415,34 @@ export interface GenerateCaseOptions {
   targetAddress: string;
   seed?: number;
   chain?: string;
+  motif?: GraphTopologyMotif;
+  combination?: string;
 }
+
+const VALID_TOPOLOGY_MOTIFS: GraphTopologyMotif[] = [
+  "adaptive",
+  "peel_cascade",
+  "starburst_drainer",
+  "mixer_mesh",
+  "bridge_multiverse",
+  "sybil_ring_mesh",
+];
 
 export function generateSyntheticCase(options: GenerateCaseOptions): CanonicalForensicCase {
   const { scenarioId, targetAddress } = options;
   const cleanTarget = targetAddress.trim();
   const seed = options.seed !== undefined ? Math.abs(options.seed) : computeDeterministicSeed(cleanTarget);
   const chain = normalizeChainName(options.chain || "ethereum");
+  const resolvedMotif: GraphTopologyMotif =
+    options.motif && VALID_TOPOLOGY_MOTIFS.includes(options.motif) ? options.motif : "adaptive";
+  const normalizedCombination = (options.combination || "")
+    .split(/[+,]/)
+    .map(s => s.trim().toLowerCase())
+    .filter(Boolean)
+    .join("+");
 
   // Check cache first
-  const cached = getCachedCanonicalCase(cleanTarget, seed, scenarioId);
+  const cached = getCachedCanonicalCase(cleanTarget, seed, scenarioId, resolvedMotif, normalizedCombination);
   if (cached && (!scenarioId || cached.scenarioId.toLowerCase() === scenarioId.toLowerCase())) {
     return cached;
   }
@@ -505,15 +569,24 @@ export function generateSyntheticCase(options: GenerateCaseOptions): CanonicalFo
   };
 
   const targetLower = cleanTarget.toLowerCase();
+  const combinationTokens = normalizedCombination
+    ? normalizedCombination.split("+").map(t => SCENARIO_ALIASES[t] || t).filter(t => ALL_28_SCENARIOS.includes(t))
+    : [];
+  const uniqueComboScenarios = Array.from(new Set(combinationTokens));
+
   let resolvedScenarioId = "nested_mixer";
 
   if (scenarioId && SCENARIO_ALIASES[scenarioId.toLowerCase()]) {
     resolvedScenarioId = SCENARIO_ALIASES[scenarioId.toLowerCase()];
+  } else if (uniqueComboScenarios.length > 0) {
+    resolvedScenarioId = uniqueComboScenarios[0];
   } else if (PRESET_ADDRESS_MAP[targetLower]) {
     resolvedScenarioId = PRESET_ADDRESS_MAP[targetLower];
   } else {
     resolvedScenarioId = ALL_28_SCENARIOS[seed % ALL_28_SCENARIOS.length];
   }
+
+  const secondaryComboScenarios = uniqueComboScenarios.filter(s => s !== resolvedScenarioId);
 
   // Token determination
   const tokens = chain === "bitcoin" ? ["BTC", "USDT"] : chain === "solana" ? ["SOL", "USDC"] : ["ETH", "USDT", "USDC", "DAI", "WBTC"];
@@ -996,7 +1069,7 @@ export function generateSyntheticCase(options: GenerateCaseOptions): CanonicalFo
       break;
   }
 
-  const targetRiskLevel = getRiskLevelFromScore(targetRiskScore);
+  let targetRiskLevel = getRiskLevelFromScore(targetRiskScore);
 
   const targetAccount: CanonicalAccount = {
     id: cleanTarget,
@@ -3324,76 +3397,198 @@ export function generateSyntheticCase(options: GenerateCaseOptions): CanonicalFo
     return acc;
   };
 
-  // Motif 1: Snaking 5-step Sequential Peeling Chain with side cold-stash pockets (anchored at D2 -> D3..D5)
+  // Inject Multi-Threat Combination Modules when `combination` fuses >= 2 archetypes
+  secondaryComboScenarios.forEach((secId, secIdx) => {
+    const off = 20000 + secIdx * 500;
+    const makeComboAcc = (
+      localIdx: number,
+      label: string,
+      nodeType: NodeType,
+      role: string,
+      risk: number,
+      layer: number,
+      tag: string
+    ) => {
+      const addr = generateRealisticAddress(seed, off + localIdx, chain);
+      const acc: CanonicalAccount = {
+        id: addr,
+        address: addr,
+        label,
+        nodeType,
+        riskScore: risk,
+        riskLevel: getRiskLevelFromScore(risk),
+        volume: Math.floor(baseUSD * (0.04 + prng() * 0.14)),
+        transactionCount: Math.floor(3 + prng() * 35),
+        country: risk >= 80 ? "Offshore Sanctuary / High-Risk" : "Global Multi-Chain",
+        countryCode: risk >= 80 ? "OFF" : "GLB",
+        behavioralTag: tag,
+        entityRole: role,
+        nodeExplanation: `Fused threat module (${secId.replace(/_/g, " ").toUpperCase()}): ${role}.`,
+        layer,
+        firstSeen: new Date(baseTimestampMs + secIdx * 1200000).toISOString(),
+        lastSeen: new Date(nowMs).toISOString(),
+        heuristicFlags: ["COMBINED_THREAT_TOPOLOGY", `COMBO_${secId.toUpperCase()}`],
+        evidenceStatus: "SIMULATED_FORENSIC_CASE",
+      };
+      addAccount(acc);
+      return acc;
+    };
+
+    if (["tornado_cash", "nested_mixer", "sanctioned_entity", "darknet"].includes(secId)) {
+      const mHub = makeComboAcc(1, `Fused Mixer: ${secId.replace(/_/g, " ").toUpperCase()} Pool`, "mixer", "Fused zk-SNARK Obfuscation Vault", 95, 3, "Sanctioned Mixer Module");
+      const mRel = makeComboAcc(2, "Fused Mixer: Relayer Fee Node", "defi", "Anonymity Gas Relayer", 78, 3, "Relayer Subsidy");
+      const mExit = makeComboAcc(3, "Fused Mixer: Unlinked Withdrawal", "cold_wallet", "Clean Exit EOA", 86, 4, "Post-Mixer Exit");
+      createTx(targetAccount, mHub, baseTokenAmount * 0.18, "anonymize", "Combined Mixer Deposit", "Fused privacy shielding hop", 15 + secIdx * 5);
+      createTx(mHub, mRel, 0.25, "anonymize", "Relayer Subsidy", "Zero-knowledge relayer fee", 20 + secIdx * 5);
+      createTx(mHub, mExit, baseTokenAmount * 0.16, "anonymize", "Shielded Exit Claim", "Unlinked note redemption", 26 + secIdx * 5);
+      targetRiskScore = Math.max(targetRiskScore, 91);
+    } else if (["stargate", "layerzero"].includes(secId)) {
+      const bHub = makeComboAcc(10, `Fused Bridge: ${secId === "stargate" ? "Stargate" : "LayerZero"} OFT Gateway`, "bridge", "Cross-Chain Liquidity Bridge", 74, 3, "Cross-Chain Teleportation");
+      const bDst1 = makeComboAcc(11, "Fused L2: Arbitrum Settlement Vault", "bridge", "L2 Bridge Exit Receiver", 68, 4, "Arbitrum Rollup Receiver");
+      const bDst2 = makeComboAcc(12, "Fused L2: Avalanche C-Chain Sink", "otc_broker", "Cross-Chain Cashout Rail", 72, 5, "AVAX Exit Sink");
+      createTx(targetAccount, bHub, baseTokenAmount * 0.15, "anonymize", "Cross-Chain Bridge Lock", "Fused multi-chain obfuscation", 18 + secIdx * 5);
+      createTx(bHub, bDst1, baseTokenAmount * 0.08, "peel", "Canonical L2 Relay", "Rollup message settlement", 24 + secIdx * 5);
+      createTx(bDst1, bDst2, baseTokenAmount * 0.075, "egress", "Wrapped Asset Cashout", "Destination chain exit", 30 + secIdx * 5);
+      targetRiskScore = Math.max(targetRiskScore, 76);
+    } else if (["drainer", "sim_swap", "ransomware", "pig_butchering"].includes(secId)) {
+      const dCollector = makeComboAcc(20, `Fused Collector: ${secId.replace(/_/g, " ").toUpperCase()} Aggregator`, "drainer", "Exploit Sweep Aggregator", 92, 2, "Illicit Collection Proxy");
+      for (let v = 1; v <= 3; v++) {
+        const vic = makeComboAcc(20 + v, `Fused Compromised Victim #${v}`, "victim", "Exploited Wallet Origin", 24, 1, "Signature / Malware Victim");
+        createTx(vic, dCollector, baseTokenAmount * 0.05, "ingress", "Unauthorized Sweep", "Compromised victim drain", 4 + v * 2);
+      }
+      createTx(dCollector, targetAccount, baseTokenAmount * 0.14, "ingress", "Swept Proceeds Consolidation", "Merged illicit funds", 12);
+      targetRiskScore = Math.max(targetRiskScore, 90);
+    } else if (["flash_loan", "rug_pull", "infinite_mint", "wash_trading"].includes(secId)) {
+      const amm = makeComboAcc(30, `Fused DeFi: ${secId.replace(/_/g, " ").toUpperCase()} AMM Router`, "defi", "Liquidity Pool Arbitrage Hub", 64, 3, "Synthetic Pool Manipulation");
+      const loopA = makeComboAcc(31, "Fused MEV Wash Node A", "market_maker", "Bidirectional Swap Bot", 58, 4, "Wash Loop Bot");
+      const loopB = makeComboAcc(32, "Fused MEV Wash Node B", "contract", "Flash Callback Contract", 62, 4, "Arbitrage Contract");
+      createTx(targetAccount, amm, baseTokenAmount * 0.11, "core", "AMM Pool Injection", "Combined DeFi liquidity distortion", 16);
+      createTx(amm, loopA, baseTokenAmount * 0.1, "peel", "Wash Leg A", "Zero-net cyclic swap", 19);
+      createTx(loopA, loopB, baseTokenAmount * 0.098, "peel", "Wash Leg B", "Circular callback route", 22);
+      createTx(loopB, amm, baseTokenAmount * 0.097, "anonymize", "Flash Repayment Leg", "Repay pool principal", 25);
+    } else if (["sybil", "bot_cluster", "dusting_attack"].includes(secId)) {
+      const faucet = makeComboAcc(40, "Fused Sybil: Coordinated Gas Faucet", "sybil_node", "Bot Swarm Sponsor", 56, 3, "Multi-Wallet Gas Subsidy");
+      createTx(targetAccount, faucet, baseTokenAmount * 0.04, "core", "Sybil Swarm Funding", "Seed automation gas reserve", 14);
+      for (let s = 1; s <= 4; s++) {
+        const bot = makeComboAcc(40 + s, `Fused Puppet EOA #${s}`, "sybil_node", "Automated Puppet Account", 52, 4, "Clustered Automation");
+        createTx(faucet, bot, 0.08, "peel", "Micro Gas Subsidy", "Identical salt allocation", 16 + s);
+      }
+    } else {
+      const otc = makeComboAcc(50, `Fused Endpoint: ${secId.replace(/_/g, " ").toUpperCase()}`, "otc_broker", "Secondary Exit Counterparty", 70, 4, "High-Risk OTC / Exchange");
+      const cex = makeComboAcc(51, "Fused Offshore CEX Hot Wallet", "cex", "Liquid Exchange Exit", 66, 5, "Unverified KYC Exchange");
+      createTx(targetAccount, otc, baseTokenAmount * 0.09, "egress", "OTC Broker Settlement", "Combined exit desk transfer", 22);
+      createTx(otc, cex, baseTokenAmount * 0.085, "egress", "CEX Omnibus Deposit", "Liquidation routing", 29);
+    }
+  });
+  targetRiskLevel = getRiskLevelFromScore(targetRiskScore);
+  targetAccount.riskScore = targetRiskScore;
+  targetAccount.riskLevel = targetRiskLevel;
+
+  // Adaptive vs Dedicated Topology Motif Generators (distinct geometric shapes!)
+  const peelSpinesCount = resolvedMotif === "peel_cascade" ? 3 : 1;
+  const peelStepsPerSpine = resolvedMotif === "peel_cascade" ? 6 : 5 + (seed % 2);
+
+  // Motif 1: Snaking Sequential Peeling Spines with side cold-stash pockets
   if (d2Nodes.length > 0) {
-    let peelPrev = d2Nodes[0];
-    let peelAmt = baseTokenAmount * 0.12;
-    for (let step = 1; step <= 5; step++) {
-      const peelNext = makeLeafAcc(9100 + step, `Peel Spine Hop`, "peel_hop", "Sequential Peel Relay", Math.min(5, step + 2), peelPrev, 0.92);
-      createTx(peelPrev, peelNext, parseFloat((peelAmt * 0.84).toFixed(6)), "peel", "Sequential Peel Split (84%)", `Peel chain spine step #${step}`, 14 + step * 6);
+    for (let spine = 0; spine < peelSpinesCount; spine++) {
+      let peelPrev = d2Nodes[spine % d2Nodes.length];
+      let peelAmt = baseTokenAmount * (0.11 / peelSpinesCount);
+      for (let step = 1; step <= peelStepsPerSpine; step++) {
+        const peelNext = makeLeafAcc(9100 + spine * 100 + step, `Peel Spine #${spine + 1} Hop`, "peel_hop", "Sequential Peel Relay", Math.min(5, step + 1), peelPrev, 0.92);
+        createTx(peelPrev, peelNext, parseFloat((peelAmt * 0.84).toFixed(6)), "peel", "Sequential Peel Split (84%)", `Peel chain spine #${spine + 1} step #${step}`, 14 + step * 5);
 
-      // Side offshoot stash retention wallet (16% peeled off)
-      const stash = makeLeafAcc(9150 + step, `Peeled Cold Stash`, "cold_wallet", "Unhosted Remainder Stash", Math.min(5, step + 2), peelPrev, 0.85);
-      createTx(peelPrev, stash, parseFloat((peelAmt * 0.16).toFixed(6)), "egress", "Peeled Remainder Isolation (16%)", `Siphoned remainder at step #${step}`, 16 + step * 6);
+        const stash = makeLeafAcc(9150 + spine * 100 + step, `Peeled Cold Stash`, "cold_wallet", "Unhosted Remainder Stash", Math.min(5, step + 1), peelPrev, 0.85);
+        createTx(peelPrev, stash, parseFloat((peelAmt * 0.16).toFixed(6)), "egress", "Peeled Remainder Isolation (16%)", `Siphoned remainder at step #${step}`, 16 + step * 5);
 
-      peelPrev = peelNext;
-      peelAmt *= 0.84;
+        peelPrev = peelNext;
+        peelAmt *= 0.84;
+      }
     }
   }
 
-  // Motif 2: Asymmetric Hub-and-Spoke Exchange / Liquidity Lobe (15 counter-wallets around a CEX/DeFi hub)
+  // Motif 2: Starburst Victim / Exchange Spoke Lobes
+  const spokeCount = resolvedMotif === "starburst_drainer" ? 18 : resolvedMotif === "peel_cascade" ? 8 : 14 + (seed % 4);
   const cexOrDefiHub = accounts.find(a => a.nodeType === "cex" || a.nodeType === "defi") || d2Nodes[1] || d2Nodes[0];
   if (cexOrDefiHub) {
     const hubRingNodes: CanonicalAccount[] = [];
-    for (let i = 0; i < 14; i++) {
-      const isInflow = i % 2 === 0;
-      const spoke = makeLeafAcc(9300 + i, isInflow ? "Retail Depositor EOA" : "Liquidity Withdrawal EOA", isInflow ? "sybil_node" : "cold_wallet", isInflow ? "Cluster Depositor" : "Cluster Withdraw", 4, cexOrDefiHub, 0.65);
+    for (let i = 0; i < spokeCount; i++) {
+      const isVictimInflow = resolvedMotif === "starburst_drainer" ? i < Math.floor(spokeCount * 0.6) : i % 2 === 0;
+      const spokeType: NodeType = resolvedMotif === "starburst_drainer" && isVictimInflow ? "victim" : isVictimInflow ? "sybil_node" : "cold_wallet";
+      const spoke = makeLeafAcc(
+        9300 + i,
+        spokeType === "victim" ? "Drained Victim EOA" : isVictimInflow ? "Retail Depositor EOA" : "Liquidity Withdrawal EOA",
+        spokeType,
+        spokeType === "victim" ? "Phishing Victim" : isVictimInflow ? "Cluster Depositor" : "Cluster Withdraw",
+        spokeType === "victim" ? 2 : 4,
+        cexOrDefiHub,
+        spokeType === "victim" ? 0.35 : 0.65
+      );
       hubRingNodes.push(spoke);
       const txAmt = parseFloat((baseTokenAmount * (0.006 + prng() * 0.022)).toFixed(6));
-      if (isInflow) {
-        createTx(spoke, cexOrDefiHub, txAmt, "ingress", "Exchange Inflow Cluster", "Depositor batch settlement", 10 + i * 3);
+      if (isVictimInflow) {
+        createTx(spoke, cexOrDefiHub, txAmt, "ingress", spokeType === "victim" ? "Drainer Victim Sweep" : "Exchange Inflow Cluster", "Depositor batch settlement", 10 + i * 3);
       } else {
         createTx(cexOrDefiHub, spoke, txAmt, "egress", "Exchange Withdrawal Fan-Out", "Payout dispersal to cold wallet", 18 + i * 4);
       }
     }
-    // Two organic co-spend links inside the exchange cluster (realistic UTXO/account clustering)
-    if (hubRingNodes.length >= 6) {
+    if (hubRingNodes.length >= 6 && resolvedMotif !== "starburst_drainer") {
       createTx(hubRingNodes[0], hubRingNodes[2], parseFloat((baseTokenAmount * 0.005).toFixed(6)), "core", "Co-Spend Cluster Consolidation", "Shared gas funder correlation", 22);
       createTx(hubRingNodes[1], hubRingNodes[3], parseFloat((baseTokenAmount * 0.004).toFixed(6)), "egress", "Post-Withdrawal Consolidation", "Secondary sweep", 28);
     }
   }
 
-  // Motif 3: Tight Cyclic Wash / Anonymity Ring (5 nodes in closed loop anchored at a Mixer/Bridge node)
+  // Motif 3: Tight Cyclic Wash / Anonymity Mesh Rings
+  const ringCopies = resolvedMotif === "sybil_ring_mesh" ? 3 : resolvedMotif === "mixer_mesh" ? 2 : 1;
+  const ringSize = resolvedMotif === "mixer_mesh" ? 8 : resolvedMotif === "sybil_ring_mesh" ? 6 : 6 + (seed % 3);
   const mixerOrBridge = accounts.find(a => a.nodeType === "mixer" || a.nodeType === "bridge") || d3Nodes[0];
   if (mixerOrBridge) {
-    const ringNodes: CanonicalAccount[] = [];
-    for (let i = 0; i < 6; i++) {
-      const rn = makeLeafAcc(9500 + i, "Cyclic Tumbler Node", "sybil_node", "Circular Layering Node", 4, mixerOrBridge, 0.95);
-      ringNodes.push(rn);
+    for (let rIdx = 0; rIdx < ringCopies; rIdx++) {
+      const anchor = d3Nodes[rIdx % Math.max(1, d3Nodes.length)] || mixerOrBridge;
+      const ringNodes: CanonicalAccount[] = [];
+      for (let i = 0; i < ringSize; i++) {
+        const nt: NodeType = resolvedMotif === "mixer_mesh" && i === 0 ? "mixer" : "sybil_node";
+        const rn = makeLeafAcc(9500 + rIdx * 50 + i, nt === "mixer" ? "Nested Privacy Vault" : "Cyclic Tumbler Node", nt, "Circular Layering Node", 4, anchor, 0.95);
+        ringNodes.push(rn);
+      }
+      createTx(anchor, ringNodes[0], parseFloat((baseTokenAmount * 0.05).toFixed(6)), "anonymize", "Cycle Entry Deposit", "Ring obfuscation entry", 12);
+      for (let i = 0; i < ringNodes.length; i++) {
+        const next = ringNodes[(i + 1) % ringNodes.length];
+        createTx(ringNodes[i], next, parseFloat((baseTokenAmount * 0.045).toFixed(6)), "anonymize", "Circular Wash Hop", "Closed-loop obfuscation transfer", 9 + i * 3);
+      }
+      if (ringNodes.length >= 5) {
+        createTx(ringNodes[1], ringNodes[4], parseFloat((baseTokenAmount * 0.015).toFixed(6)), "anonymize", "Cross-Ring Split", "Split obfuscation chord", 15);
+      }
     }
-    createTx(mixerOrBridge, ringNodes[0], parseFloat((baseTokenAmount * 0.05).toFixed(6)), "anonymize", "Cycle Entry Deposit", "Ring obfuscation entry", 12);
-    for (let i = 0; i < ringNodes.length; i++) {
-      const next = ringNodes[(i + 1) % ringNodes.length];
-      createTx(ringNodes[i], next, parseFloat((baseTokenAmount * 0.045).toFixed(6)), "anonymize", "Circular Wash Hop", "Closed-loop obfuscation transfer", 9 + i * 3);
-    }
-    // Cross-chord inside wash ring
-    createTx(ringNodes[1], ringNodes[4], parseFloat((baseTokenAmount * 0.015).toFixed(6)), "anonymize", "Cross-Ring Split", "Split obfuscation chord", 15);
   }
 
-  // Motif 4: Sparse Peripheral Leaves & Cross-Bridge Corridor (anchored off D3/D4 hubs)
-  const corridorHubs = [...d3Nodes.slice(0, 4), ...d4Nodes.slice(0, 4)];
-  corridorHubs.forEach((hub, idx) => {
-    const leafA = makeLeafAcc(9700 + idx * 2, "OTC Settlement Leaf", idx % 2 === 0 ? "otc_broker" : "contract", "Terminal Settlement Endpoint", 5, hub, 0.72);
-    const leafB = makeLeafAcc(9701 + idx * 2, "Peripheral Relay EOA", "validator", "Peripheral Counterparty", 5, hub, 0.55);
-    createTx(hub, leafA, parseFloat((baseTokenAmount * 0.012).toFixed(6)), "egress", "Corridor Exit Transfer", "Direct corridor liquidity egress", 20 + idx * 5);
-    createTx(leafA, leafB, parseFloat((baseTokenAmount * 0.008).toFixed(6)), "egress", "Terminal Gas Settlement", "Secondary off-chain relay fee", 25 + idx * 5);
-  });
+  // Motif 4: Peripheral Leaves & Cross-Bridge Multiverse Corridors
+  const bridgeClusters = resolvedMotif === "bridge_multiverse" ? ["Arbitrum", "Optimism", "Polygon", "Base", "Avalanche", "BSC"] : [];
+  if (bridgeClusters.length > 0) {
+    bridgeClusters.forEach((chainLabel, bIdx) => {
+      const parent = d2Nodes[bIdx % d2Nodes.length] || targetAccount;
+      const bGateway = makeLeafAcc(9620 + bIdx * 10, `${chainLabel}: Canonical Bridge`, "bridge", "Cross-Chain Router", 3, parent, 0.85);
+      createTx(parent, bGateway, parseFloat((baseTokenAmount * 0.035).toFixed(6)), "anonymize", `${chainLabel} Bridge Teleport`, "Cross-chain settlement bottleneck", 16 + bIdx * 4);
+      for (let leafIdx = 1; leafIdx <= 4; leafIdx++) {
+        const lNode = makeLeafAcc(9620 + bIdx * 10 + leafIdx, `${chainLabel} L2 Vault #${leafIdx}`, leafIdx % 2 === 0 ? "defi" : "cold_wallet", `${chainLabel} Settlement Endpoint`, Math.min(5, 3 + (leafIdx % 2)), bGateway, 0.72);
+        createTx(bGateway, lNode, parseFloat((baseTokenAmount * 0.008).toFixed(6)), "peel", `${chainLabel} L2 Dispersal`, "Multi-chain cluster split", 20 + leafIdx * 3);
+      }
+    });
+  } else {
+    const corridorHubs = [...d3Nodes.slice(0, 4), ...d4Nodes.slice(0, 4)];
+    corridorHubs.forEach((hub, idx) => {
+      const leafA = makeLeafAcc(9700 + idx * 2, "OTC Settlement Leaf", idx % 2 === 0 ? "otc_broker" : "contract", "Terminal Settlement Endpoint", 5, hub, 0.72);
+      const leafB = makeLeafAcc(9701 + idx * 2, "Peripheral Relay EOA", "validator", "Peripheral Counterparty", 5, hub, 0.55);
+      createTx(hub, leafA, parseFloat((baseTokenAmount * 0.012).toFixed(6)), "egress", "Corridor Exit Transfer", "Direct corridor liquidity egress", 20 + idx * 5);
+      createTx(leafA, leafB, parseFloat((baseTokenAmount * 0.008).toFixed(6)), "egress", "Terminal Gas Settlement", "Secondary off-chain relay fee", 25 + idx * 5);
+    });
+  }
 
-  // Motif 5: Secondary Bridge / DeFi Arbitrage Liquidity Lobe (5 interconnected L2/AMM nodes)
+  // Motif 5: Secondary Bridge / DeFi Arbitrage Liquidity Lobe (5–7 interconnected L2/AMM nodes)
   const secondaryHub = accounts.find(a => (a.nodeType === "bridge" || a.nodeType === "defi") && a.id !== cexOrDefiHub?.id && a.id !== mixerOrBridge?.id) || d2Nodes[2] || d2Nodes[0];
   if (secondaryHub) {
+    const arbCount = resolvedMotif === "mixer_mesh" ? 7 : 6 + (seed % 2);
     const arbNodes: CanonicalAccount[] = [];
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < arbCount; i++) {
       const an = makeLeafAcc(9850 + i, i % 2 === 0 ? "L2 Arbitrage Pool" : "Cross-Bridge Relayer", i % 2 === 0 ? "defi" : "bridge", "L2 Liquidity Corridor", 4, secondaryHub, 0.75);
       arbNodes.push(an);
       createTx(secondaryHub, an, parseFloat((baseTokenAmount * (0.01 + prng() * 0.018)).toFixed(6)), "anonymize", "Bridge Liquidity Settlement", "Cross-chain pool routing", 11 + i * 4);
@@ -3429,13 +3624,28 @@ export function generateSyntheticCase(options: GenerateCaseOptions): CanonicalFo
   const totalOutflow = transactions.filter(t => t.source === cleanTarget).reduce((acc, t) => acc + t.amountUSD, 0);
   const totalFees = transactions.reduce((acc, t) => acc + t.gasFee * tokenPrice, 0);
 
+  const displayScenarioName =
+    secondaryComboScenarios.length > 0
+      ? `COMBINED: ${[resolvedScenarioId, ...secondaryComboScenarios].map(s => s.replace(/_/g, " ").toUpperCase()).join(" + ")}`
+      : resolvedScenarioId.replace(/_/g, " ").toUpperCase();
+
+  const ruleFlagsList = [
+    targetRiskScore >= 80 ? "OFAC_SDN_SANCTIONS_MATCH" : targetRiskScore <= 25 ? "COMPLIANT_FLOW" : "ANOMALOUS_HEURISTIC",
+    "FLOW_CONSERVATION_AUDITED",
+    "DIRECTED_BFS_VERIFIED",
+  ];
+  if (secondaryComboScenarios.length > 0) ruleFlagsList.push("COMBINED_THREAT_TOPOLOGY");
+  if (resolvedMotif !== "adaptive") ruleFlagsList.push(`MOTIF_${resolvedMotif.toUpperCase()}`);
+
   const canonicalCase: CanonicalForensicCase = {
-    caseId: `CASE-SIM-${resolvedScenarioId.toUpperCase()}-${seed.toString().slice(-6)}`,
+    caseId: `CASE-SIM-${resolvedScenarioId.toUpperCase()}-${resolvedMotif.toUpperCase()}-${seed.toString().slice(-6)}`,
     seed,
-    generationVersion: "v2.5.0-canonical",
+    generationVersion: "v2.6.0-canonical-multi",
     provenance: "SIMULATED_FORENSIC_CASE",
     scenarioId: resolvedScenarioId,
-    scenarioName: resolvedScenarioId.replace("_", " ").toUpperCase(),
+    scenarioName: displayScenarioName,
+    motif: resolvedMotif,
+    combination: normalizedCombination || undefined,
     category: targetCategory,
     targetAddress: cleanTarget,
     chain: chain.toUpperCase(),
@@ -3447,12 +3657,8 @@ export function generateSyntheticCase(options: GenerateCaseOptions): CanonicalFo
     totalFees,
     riskScore: targetRiskScore,
     riskLevel: targetRiskLevel,
-    ruleFlags: [
-      targetRiskScore >= 80 ? "OFAC_SDN_SANCTIONS_MATCH" : targetRiskScore <= 25 ? "COMPLIANT_FLOW" : "ANOMALOUS_HEURISTIC",
-      "FLOW_CONSERVATION_AUDITED",
-      "DIRECTED_BFS_VERIFIED"
-    ],
-    summary: `Forensic case for ${cleanTarget}. Coherent transaction flow generated across ${accounts.length} nodes and ${transactions.length} directional transactions adhering to ${resolvedScenarioId.replace("_", " ").toUpperCase()} archetype.`,
+    ruleFlags: ruleFlagsList,
+    summary: `Forensic case for ${cleanTarget}. Coherent transaction flow generated across ${accounts.length} nodes and ${transactions.length} directional transactions (${displayScenarioName} · ${resolvedMotif.replace(/_/g, " ")} motif).`,
     remediationAdvice,
     regulatoryImpact,
     accounts,
@@ -3599,6 +3805,8 @@ export function projectCaseToGraph(
     generationVersion: canonicalCase.generationVersion,
     provenance: canonicalCase.provenance,
     scenarioId: canonicalCase.scenarioId,
+    motif: canonicalCase.motif,
+    combination: canonicalCase.combination,
     nodes: visibleNodes,
     links,
     stats,
@@ -3606,4 +3814,106 @@ export function projectCaseToGraph(
     target: targetAcc,
     allTransactions: canonicalCase.transactions
   };
+}
+
+/**
+ * Generates 6 structural graph possibilities and multi-threat combinations
+ * for side-by-side comparison and instant exploration in CryptoGuard.
+ */
+export function generateGraphPossibilities(params: {
+  targetAddress: string;
+  chain?: string;
+  depth?: number;
+  baseSeed?: number;
+}): GraphPossibility[] {
+  const cleanTarget = params.targetAddress.trim();
+  const chain = normalizeChainName(params.chain || "ethereum");
+  const depth = Math.max(1, Math.min(5, params.depth ?? 4));
+  const rootSeed = params.baseSeed !== undefined ? Math.abs(params.baseSeed) : computeDeterministicSeed(cleanTarget);
+
+  const presets: Array<{
+    id: string;
+    title: string;
+    subtitle: string;
+    scenarioId?: string;
+    motif: GraphTopologyMotif;
+    combination: string;
+    seedOffset: number;
+  }> = [
+    {
+      id: "adaptive-classic",
+      title: "Adaptive Constellation",
+      subtitle: "Balanced multi-cluster counterparty topology",
+      motif: "adaptive",
+      combination: "",
+      seedOffset: 0,
+    },
+    {
+      id: "peel-cascade",
+      title: "3-Spine Peel Cascade",
+      subtitle: "Parallel serpentine peeling chains + cold stashes",
+      scenarioId: "split_peel_ring",
+      motif: "peel_cascade",
+      combination: "nested_mixer+split_peel_ring",
+      seedOffset: 1013,
+    },
+    {
+      id: "drainer-mixer-fusion",
+      title: "Drainer + Tornado Fusion",
+      subtitle: "Victim sweep starburst funneled into privacy pool",
+      scenarioId: "drainer",
+      motif: "starburst_drainer",
+      combination: "drainer+tornado_cash",
+      seedOffset: 2027,
+    },
+    {
+      id: "bridge-multiverse",
+      title: "Bridge Multiverse Topology",
+      subtitle: "6-chain cross-bridge settlement corridors",
+      scenarioId: "lazarus",
+      motif: "bridge_multiverse",
+      combination: "lazarus+stargate+layerzero",
+      seedOffset: 3041,
+    },
+    {
+      id: "mixer-mesh",
+      title: "Nested Mixer Mesh",
+      subtitle: "Interconnected zk-SNARK rings & OTC off-ramps",
+      scenarioId: "tornado_cash",
+      motif: "mixer_mesh",
+      combination: "tornado_cash+darknet+offshore_cex",
+      seedOffset: 4057,
+    },
+    {
+      id: "sybil-wash-mesh",
+      title: "Sybil & Flash Wash Rings",
+      subtitle: "Coordinated bot swarm + circular DEX liquidity loops",
+      scenarioId: "flash_loan",
+      motif: "sybil_ring_mesh",
+      combination: "flash_loan+wash_trading+sybil",
+      seedOffset: 5073,
+    },
+  ];
+
+  return presets.map(preset => {
+    const pSeed = (rootSeed + preset.seedOffset) % 900000 + 100000;
+    const c = generateSyntheticCase({
+      targetAddress: cleanTarget,
+      chain,
+      seed: pSeed,
+      scenarioId: preset.scenarioId,
+      motif: preset.motif,
+      combination: preset.combination || undefined,
+    });
+    const projected = projectCaseToGraph(c, cleanTarget, depth);
+    return {
+      id: preset.id,
+      title: preset.title,
+      subtitle: preset.subtitle,
+      motif: preset.motif,
+      combination: preset.combination,
+      seed: pSeed,
+      graph: projected,
+    };
+  });
 }

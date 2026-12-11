@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   generateSyntheticCase,
+  generateGraphPossibilities,
   projectCaseToGraph,
   GRAPH_SPECTRUM_WINGS,
 } from '../lib/services/canonicalCaseEngine';
@@ -113,6 +114,72 @@ describe('CanonicalCaseEngine — 5-Hop BFS Graph Projection', () => {
         if (fam !== undefined) familiesInBranch.add(fam);
       }
       expect(familiesInBranch.size).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('synthesizes structurally distinct topologies across graph motifs', () => {
+    const peelCase = generateSyntheticCase({
+      targetAddress,
+      chain: 'eth',
+      scenarioId: 'nested_mixer',
+      motif: 'peel_cascade',
+      seed: 424242,
+    });
+    const burstCase = generateSyntheticCase({
+      targetAddress,
+      chain: 'eth',
+      scenarioId: 'nested_mixer',
+      motif: 'starburst_drainer',
+      seed: 424242,
+    });
+    const bridgeCase = generateSyntheticCase({
+      targetAddress,
+      chain: 'eth',
+      scenarioId: 'nested_mixer',
+      motif: 'bridge_multiverse',
+      seed: 424242,
+    });
+
+    const peelHops = peelCase.accounts.filter(a => a.nodeType === 'peel_hop').length;
+    const victimsBurst = burstCase.accounts.filter(a => a.nodeType === 'victim').length;
+    const bridgesMultiverse = bridgeCase.accounts.filter(a => a.nodeType === 'bridge').length;
+
+    expect(peelHops).toBeGreaterThanOrEqual(12);
+    expect(victimsBurst).toBeGreaterThanOrEqual(8);
+    expect(bridgesMultiverse).toBeGreaterThanOrEqual(6);
+    expect(peelCase.accounts.length).not.toBe(burstCase.accounts.length);
+  });
+
+  it('fuses multiple threat archetypes when a combination string is provided', () => {
+    const combinedCase = generateSyntheticCase({
+      targetAddress,
+      chain: 'eth',
+      scenarioId: 'drainer',
+      combination: 'drainer+tornado_cash+stargate',
+      seed: 777111,
+    });
+
+    expect(combinedCase.ruleFlags).toContain('COMBINED_THREAT_TOPOLOGY');
+    expect(combinedCase.accounts.some(a => a.nodeType === 'mixer')).toBe(true);
+    expect(combinedCase.accounts.some(a => a.nodeType === 'bridge')).toBe(true);
+    expect(combinedCase.scenarioName).toContain('TORNADO');
+  });
+
+  it('generates multiple distinct graph possibilities and combinations for exploration', () => {
+    const possibilities = generateGraphPossibilities({
+      targetAddress,
+      chain: 'eth',
+      depth: 4,
+      baseSeed: 901234,
+    });
+
+    expect(possibilities.length).toBeGreaterThanOrEqual(6);
+    const motifs = new Set(possibilities.map(p => p.motif));
+    expect(motifs.size).toBeGreaterThanOrEqual(5);
+
+    for (const p of possibilities) {
+      expect(p.graph.nodes.length).toBeGreaterThan(20);
+      expect(p.graph.links.length).toBeGreaterThan(20);
     }
   });
 });

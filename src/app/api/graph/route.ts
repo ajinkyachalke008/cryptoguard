@@ -1,15 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   generateSyntheticCase,
+  generateGraphPossibilities,
   projectCaseToGraph,
   GraphNode,
   GraphLink,
+  GraphTopologyMotif,
   ForensicActionPlan
 } from "@/lib/services/canonicalCaseEngine";
 import { buildLiveGraphFromOnChain } from "@/lib/services/liveGraphBuilder";
 import { computeDeterministicSeed } from "@/lib/services/forensicEngine";
 
-export type { GraphNode, GraphLink, ForensicActionPlan };
+export type { GraphNode, GraphLink, ForensicActionPlan, GraphTopologyMotif };
 
 export async function GET(req: NextRequest) {
   try {
@@ -18,6 +20,9 @@ export async function GET(req: NextRequest) {
     const depth = Math.min(5, Math.max(1, parseInt(searchParams.get("depth") || "3", 10)));
     const chainParam = searchParams.get("chain") || "ethereum";
     const scenario = searchParams.get("scenario") || "";
+    const motif = (searchParams.get("motif") || "adaptive") as GraphTopologyMotif;
+    const combination = searchParams.get("combination") || "";
+    const possibilitiesParam = searchParams.get("possibilities");
     const seedParam = searchParams.get("seed");
     const mode = (searchParams.get("mode") || "auto").toLowerCase();
 
@@ -27,8 +32,26 @@ export async function GET(req: NextRequest) {
 
     const cleanInput = address.trim();
 
-    // 1. Attempt genuine live on-chain multi-hop reconstruction when in auto/live mode and no explicit seed override
-    if (mode !== "synthetic" && !scenario && !seedParam) {
+    // Multi-graph possibilities studio endpoint
+    if (possibilitiesParam === "1" || possibilitiesParam === "true") {
+      const baseSeed = seedParam && !isNaN(parseInt(seedParam, 10))
+        ? parseInt(seedParam, 10)
+        : computeDeterministicSeed(cleanInput);
+      const possibilities = generateGraphPossibilities({
+        targetAddress: cleanInput,
+        chain: chainParam,
+        depth,
+        baseSeed,
+      });
+      return NextResponse.json({
+        success: true,
+        provenance: "SIMULATED_FORENSIC_CASE",
+        possibilities,
+      });
+    }
+
+    // 1. Attempt genuine live on-chain multi-hop reconstruction when in auto/live mode and no explicit scenario/motif/combination/seed override
+    if (mode !== "synthetic" && !scenario && !combination && (!motif || motif === "adaptive") && !seedParam) {
       const liveGraph = await buildLiveGraphFromOnChain(cleanInput, chainParam, depth).catch(() => null);
       if (liveGraph && liveGraph.nodes.length > 1 && liveGraph.links.length > 0) {
         return NextResponse.json({
@@ -57,7 +80,9 @@ export async function GET(req: NextRequest) {
       scenarioId: scenario || undefined,
       targetAddress: cleanInput,
       seed,
-      chain: chainParam
+      chain: chainParam,
+      motif,
+      combination: combination || undefined,
     });
 
     const projected = projectCaseToGraph(canonicalCase, cleanInput, depth);
@@ -69,6 +94,8 @@ export async function GET(req: NextRequest) {
       generationVersion: projected.generationVersion,
       provenance: projected.provenance,
       scenarioId: projected.scenarioId,
+      motif: projected.motif,
+      combination: projected.combination,
       nodes: projected.nodes,
       links: projected.links,
       stats: projected.stats,
