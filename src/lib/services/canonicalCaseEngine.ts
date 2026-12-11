@@ -196,8 +196,8 @@ export interface ProjectedGraphData {
 export const GRAPH_SPECTRUM_WINGS: string[][] = [
   ["#6366f1", "#7c3aed", "#8b5cf6", "#a855f7"], // Indigo / Violet
   ["#c026d3", "#d946ef", "#ec4899", "#db2777"], // Magenta / Fuchsia / Pink
-  ["#e11d48", "#f43f5e", "#ef4444", "#fb7185"], // Crimson / Rose / Scarlet
-  ["#f97316", "#f59e0b", "#eab308", "#fbbf24"], // Tangerine / Amber / Gold
+  ["#ff2e4c", "#ff4757", "#ff3b3b", "#ff6b6b"], // Bright Neon Crimson / Scarlet Red
+  ["#ffea00", "#ffd700", "#ffe033", "#ffaa00"], // Bright Luminous Yellow / Neon Gold
   ["#84cc16", "#22c55e", "#10b981", "#34d399"], // Lime / Green / Emerald
   ["#14b8a6", "#06b6d4", "#0ea5e9", "#2563eb"], // Teal / Cyan / Azure
 ];
@@ -265,7 +265,7 @@ export function assignBranchInterleavedColors(params: {
     const addrLower = node.address.toLowerCase();
     const isTarget = node.nodeType === "target" || addrLower === rootLower;
     if (isTarget) {
-      node.visualColor = "#f59e0b"; // Radiant Amber-Gold Core Center
+      node.visualColor = "#ffd700"; // Bright Neon Gold Core Center
       return;
     }
     const addrHash = addrLower.split("").reduce((sum, ch) => sum + ch.charCodeAt(0), 0);

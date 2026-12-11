@@ -160,9 +160,9 @@ interface GraphData {
 
 const riskColors: Record<string, string> = {
   low: "#00e676",
-  medium: "#ffdd57",
-  high: "#ff8c00",
-  critical: "#ff2020"
+  medium: "#ffea00",
+  high: "#ff9100",
+  critical: "#ff3344"
 }
 
 const nodeTypeColors: Record<string, string> = {
@@ -171,20 +171,20 @@ const nodeTypeColors: Record<string, string> = {
   bridge: "#06b6d4",
   cex: "#10b981",
   defi: "#3b82f6",
-  victim: "#f43f5e",
-  peel_hop: "#ef4444",
+  victim: "#ff4757",
+  peel_hop: "#ff3b3b",
   contract: "#ec4899",
   cold_wallet: "#94a3b8",
   otc_broker: "#8b5cf6",
-  drainer: "#dc2626",
-  sybil_node: "#f59e0b",
+  drainer: "#ff2e4c",
+  sybil_node: "#ffea00",
   validator: "#14b8a6",
-  darknet: "#7f1d1d",
-  ransomware: "#b91c1c",
-  lazarus_proxy: "#e11d48",
+  darknet: "#ff3b5c",
+  ransomware: "#ff4757",
+  lazarus_proxy: "#ff2e55",
   sanctioned_pool: "#9333ea",
   flash_loan_pool: "#0284c7",
-  casino: "#d97706",
+  casino: "#ffd700",
   market_maker: "#059669",
   multisig: "#38bdf8"
 }
@@ -1051,8 +1051,8 @@ function GraphContent() {
     const arrowsGroup = g.append("g").attr("class", "arrows-layer")
 
     const edgeGradients = linksCopy.map((l, i) => {
-      const sCol = "#f59e0b" // Warm Amber-Gold Origin
-      const tCol = "#ffd700" // Radiant Neon Gold Destination
+      const sCol = "#ffd700" // Bright Radiant Gold Origin
+      const tCol = "#ffea00" // Luminous Bright Yellow-Gold Destination
       const gradId = `edge-grad-${i}`
       const grad = defs.append("linearGradient")
         .attr("id", gradId)
@@ -1528,11 +1528,11 @@ function GraphContent() {
       let strokeOpacity = d.value > 150000 ? 0.94 : d.value > 35000 ? 0.84 : 0.72
 
       if (isSelected) {
-        strokeColor = "#fde047"
+        strokeColor = "#fff176"
         strokeWidth = 2.9
         strokeOpacity = 1.0
       } else if (isOnPath) {
-        strokeColor = "#ffd700"
+        strokeColor = "#ffea00"
         strokeWidth = 2.6
         strokeOpacity = 1.0
       }
@@ -1561,14 +1561,14 @@ function GraphContent() {
       )
       const isOnPath = activePath.length > 0 && activePath.includes(sId) && activePath.includes(tId)
 
-      let fillColor = d._tCol || "#ffd700"
-      let opacity = 0.78
+      let fillColor = d._tCol || "#ffea00"
+      let opacity = 0.82
 
       if (isSelected) {
-        fillColor = "#fde047"
+        fillColor = "#fff176"
         opacity = 1.0
       } else if (isOnPath) {
-        fillColor = "#ffd700"
+        fillColor = "#ffea00"
         opacity = 1.0
       }
 
@@ -1733,7 +1733,7 @@ function GraphContent() {
           const sz = isTarget ? 6.5 : n.riskScore >= 85 ? 4.8 : n.riskScore >= 60 ? 3.8 : 2.8
           const colorHex = n.visualColor
             ? parseInt(n.visualColor.replace("#", "0x"), 16)
-            : (n.riskScore >= 85 ? 0xff2020 : n.riskScore >= 60 ? 0xff8c00 : n.riskScore >= 30 ? 0xffdd57 : 0x00e676)
+            : (n.riskScore >= 85 ? 0xff3344 : n.riskScore >= 60 ? 0xff9100 : n.riskScore >= 30 ? 0xffea00 : 0x00e676)
           nodeColor3D.set(n.id, colorHex)
           const sphere = new THREE.Mesh(
             new THREE.SphereGeometry(sz, 16, 16),
@@ -1762,8 +1762,8 @@ function GraphContent() {
           const p2 = nodePositions.get(tId)
           if (!p1 || !p2) return
 
-          const cStart = new THREE.Color(0xf59e0b)
-          const cEnd = new THREE.Color(0xffd700)
+          const cStart = new THREE.Color(0xffd700)
+          const cEnd = new THREE.Color(0xffea00)
           const geom = new THREE.BufferGeometry().setFromPoints([p1, p2])
           geom.setAttribute(
             "color",
