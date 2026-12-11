@@ -518,11 +518,17 @@ function GraphContent() {
 
     const g = svg.append("g")
 
-    // Zoom & Pan Behavior
+    // Zoom & Pan Behavior + Click empty canvas to clear focus highlight
     const zoomBehavior = d3.zoom<SVGSVGElement, unknown>()
       .scaleExtent([0.15, 6])
       .on("zoom", (event) => g.attr("transform", event.transform))
     svg.call(zoomBehavior as any)
+    svg.on("click", (event: any) => {
+      if (event.target === svgRef.current) {
+        setSelectedNode(null)
+        setSelectedLink(null)
+      }
+    })
     zoomRef.current = zoomBehavior
 
     // Defs: Filters, Gradients, & Keyframes
@@ -1058,8 +1064,8 @@ function GraphContent() {
       const grad = defs.append("linearGradient")
         .attr("id", gradId)
         .attr("gradientUnits", "userSpaceOnUse")
-      grad.append("stop").attr("offset", "0%").attr("stop-color", sCol).attr("stop-opacity", 0.85)
-      grad.append("stop").attr("offset", "100%").attr("stop-color", tCol).attr("stop-opacity", 0.85)
+      grad.append("stop").attr("offset", "0%").attr("stop-color", sCol).attr("stop-opacity", 0.96)
+      grad.append("stop").attr("offset", "100%").attr("stop-color", tCol).attr("stop-opacity", 0.96)
       ;(l as any)._gradId = gradId
       ;(l as any)._sCol = sCol
       ;(l as any)._tCol = tCol
@@ -1170,15 +1176,15 @@ function GraphContent() {
       return `translate(${px},${py}) rotate(${angle})`
     }
 
-    // Fine Gradient Hairline Constellation Links with Log-Scaled Value Weight
+    // Fine Gradient Hairline Constellation Links with Clear Visibility & Log-Scaled Weight
     const link = linkGroup.selectAll("path.edge-main")
       .data(linksCopy)
       .enter().append("path")
       .attr("class", "edge-main")
       .attr("fill", "none")
       .attr("stroke", (d: any) => `url(#${d._gradId})`)
-      .attr("stroke-width", (d: any) => Math.min(2.65, Math.max(0.68, 0.45 + Math.log10(Math.max(100, d.value || 100)) * 0.28)))
-      .attr("stroke-opacity", (d: any) => d.value > 150000 ? 0.86 : d.value > 35000 ? 0.66 : 0.46)
+      .attr("stroke-width", (d: any) => Math.min(2.85, Math.max(1.05, 0.78 + Math.log10(Math.max(100, d.value || 100)) * 0.28)))
+      .attr("stroke-opacity", (d: any) => d.value > 150000 ? 0.94 : d.value > 35000 ? 0.84 : 0.72)
 
     // Wide invisible hit-area for effortless hover & click detection
     const hitarea = linkGroup.selectAll("path.edge-hitarea")
@@ -1525,25 +1531,25 @@ function GraphContent() {
       const isOnPath = activePath.length > 0 && activePath.includes(sId) && activePath.includes(tId)
 
       let strokeColor = `url(#${d._gradId})`
-      let strokeWidth = d.value > 150000 ? 1.55 : d.value > 35000 ? 1.15 : 0.72
-      let strokeOpacity = d.value > 150000 ? 0.80 : d.value > 35000 ? 0.62 : 0.44
+      let strokeWidth = Math.min(2.85, Math.max(1.05, 0.78 + Math.log10(Math.max(100, d.value || 100)) * 0.28))
+      let strokeOpacity = d.value > 150000 ? 0.94 : d.value > 35000 ? 0.84 : 0.72
 
       if (isSelected) {
         strokeColor = "#ffffff"
-        strokeWidth = 2.6
+        strokeWidth = 2.8
         strokeOpacity = 1.0
       } else if (isOnPath) {
         strokeColor = "#ffd700"
-        strokeWidth = 2.4
+        strokeWidth = 2.6
         strokeOpacity = 1.0
       }
 
       if (selectedNode) {
         const isNeighbor = sId === selectedNode.id || tId === selectedNode.id
-        strokeOpacity = isNeighbor ? 0.95 : 0.14
-        if (isNeighbor && !isSelected && !isOnPath) strokeWidth = 1.85
+        strokeOpacity = isNeighbor ? 0.98 : 0.56
+        if (isNeighbor && !isSelected && !isOnPath) strokeWidth = Math.max(strokeWidth, 2.05)
       } else if (selectedLink && !isSelected) {
-        strokeOpacity = 0.16
+        strokeOpacity = 0.48
       }
 
       el.attr("stroke", strokeColor)
@@ -1563,7 +1569,7 @@ function GraphContent() {
       const isOnPath = activePath.length > 0 && activePath.includes(sId) && activePath.includes(tId)
 
       let fillColor = d._tCol || "#e2e8f0"
-      let opacity = 0.62
+      let opacity = 0.78
 
       if (isSelected) {
         fillColor = "#ffffff"
@@ -1575,9 +1581,9 @@ function GraphContent() {
 
       if (selectedNode) {
         const isNeighbor = sId === selectedNode.id || tId === selectedNode.id
-        opacity = isNeighbor ? 0.95 : 0.14
+        opacity = isNeighbor ? 0.98 : 0.48
       } else if (selectedLink && !isSelected) {
-        opacity = 0.16
+        opacity = 0.45
       }
 
       el.attr("fill", fillColor).attr("opacity", opacity)
@@ -1608,13 +1614,13 @@ function GraphContent() {
             const t = typeof l.target === "object" ? l.target.id : l.target
             return (s === selectedNode.id && t === d.id) || (t === selectedNode.id && s === d.id)
           })
-          el.attr("opacity", isNeighbor ? 0.95 : 0.35)
+          el.attr("opacity", isNeighbor ? 0.98 : 0.65)
         }
       } else {
         el.attr("opacity", 1.0)
       }
     })
-  }, [selectedNode, selectedLink, activePath])
+  }, [selectedNode, selectedLink, activePath, filteredData, viewMode])
 
   // ═════════════════════════════════════════════════════════════════════════
   // 2. THREE.JS 3D SPATIAL CONSTELLATION RENDERER
@@ -1773,7 +1779,7 @@ function GraphContent() {
           const mat = new THREE.LineBasicMaterial({
             vertexColors: true,
             transparent: true,
-            opacity: l.value > 150000 ? 0.78 : l.value > 35000 ? 0.56 : 0.38
+            opacity: l.value > 150000 ? 0.92 : l.value > 35000 ? 0.76 : 0.62
           })
           const line = new THREE.Line(geom, mat)
           nodesGroup.add(line)
