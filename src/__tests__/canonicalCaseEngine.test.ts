@@ -182,4 +182,41 @@ describe('CanonicalCaseEngine — 5-Hop BFS Graph Projection', () => {
       expect(p.graph.links.length).toBeGreaterThan(20);
     }
   });
+
+  it('supports extended topology motifs (orbital_helix, hierarchical_pyramid, triangular_lattice, bipartite_corridor) and 12-graph batch synthesis', () => {
+    const extendedMotifs = [
+      'orbital_helix',
+      'hierarchical_pyramid',
+      'triangular_lattice',
+      'bipartite_corridor',
+    ] as const;
+
+    const sizes = extendedMotifs.map(motif => {
+      const c = generateSyntheticCase({
+        targetAddress,
+        chain: 'eth',
+        scenarioId: 'nested_mixer',
+        motif,
+        seed: 551122,
+      });
+      expect(c.motif).toBe(motif);
+      expect(c.accounts.length).toBeGreaterThanOrEqual(45);
+      expect(c.transactions.length).toBeGreaterThanOrEqual(60);
+      return `${c.accounts.length}:${c.transactions.length}`;
+    });
+
+    // At least 3 distinct structural node/edge dimensions across the 4 new motifs
+    expect(new Set(sizes).size).toBeGreaterThanOrEqual(3);
+
+    const twelvePossibilities = generateGraphPossibilities({
+      targetAddress,
+      chain: 'eth',
+      depth: 4,
+      baseSeed: 884422,
+      count: 12,
+    });
+
+    expect(twelvePossibilities.length).toBe(12);
+    expect(new Set(twelvePossibilities.map(p => p.motif)).size).toBeGreaterThanOrEqual(9);
+  });
 });

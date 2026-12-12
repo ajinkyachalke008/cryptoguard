@@ -80,7 +80,17 @@ import * as d3 from "d3"
 type RiskLevel = "low" | "medium" | "high" | "critical"
 type GraphViewMode = "2d-force" | "3d-spatial" | "hierarchical-tree" | "radial-ego" | "risk-matrix"
 type TemporalStage = "all" | "genesis" | "target" | "mixers" | "peeling" | "offramps"
-type GraphTopologyMotif = "adaptive" | "peel_cascade" | "starburst_drainer" | "mixer_mesh" | "bridge_multiverse" | "sybil_ring_mesh"
+type GraphTopologyMotif =
+  | "adaptive"
+  | "peel_cascade"
+  | "starburst_drainer"
+  | "mixer_mesh"
+  | "bridge_multiverse"
+  | "sybil_ring_mesh"
+  | "orbital_helix"
+  | "hierarchical_pyramid"
+  | "triangular_lattice"
+  | "bipartite_corridor"
 
 interface GraphPossibilityItem {
   id: string
@@ -163,6 +173,9 @@ interface GraphStats {
 interface GraphData {
   provenance?: string
   caseId?: string
+  seed?: number
+  motif?: GraphTopologyMotif
+  combination?: string
   nodes: GraphNode[]
   links: GraphLink[]
   stats?: GraphStats
@@ -256,12 +269,16 @@ const PRESET_GROUPS = [
 ]
 
 const TOPOLOGY_MOTIFS: Array<{ id: GraphTopologyMotif; label: string; desc: string }> = [
-  { id: "adaptive", label: "Adaptive Constellation", desc: "Balanced multi-cluster archetype topology" },
-  { id: "peel_cascade", label: "3-Spine Peel Cascade", desc: "Long serpentine peel chains + cold stashes" },
-  { id: "starburst_drainer", label: "Drainer Starburst Fan", desc: "High fan-in victim sweep into distribution spokes" },
-  { id: "mixer_mesh", label: "Nested Mixer Mesh", desc: "Interconnected privacy pools & closed exit loops" },
-  { id: "bridge_multiverse", label: "Bridge Multiverse", desc: "6-chain cross-bridge settlement clusters" },
-  { id: "sybil_ring_mesh", label: "Sybil Wash Rings", desc: "Circular bot rings + shared gas faucets" },
+  { id: "adaptive", label: "Asymmetric Cluster Web", desc: "Balanced multi-pocket organic constellation" },
+  { id: "peel_cascade", label: "3-River Peel Cascade", desc: "Parallel serpentine peeling rivers + cold stashes" },
+  { id: "starburst_drainer", label: "Bow-Tie Drainer Starburst", desc: "Victim crescent fan-in pinched to collector mules" },
+  { id: "mixer_mesh", label: "Binary Star Mixer Mesh", desc: "Twin high-density orbiting privacy orbs" },
+  { id: "bridge_multiverse", label: "6-Island Bridge Archipelago", desc: "Six separated L2 chain islands with bridge spans" },
+  { id: "sybil_ring_mesh", label: "Polygon Wash Satellites", desc: "Quadrant geometric wash loops around center" },
+  { id: "orbital_helix", label: "3-Arm Spiral Galaxy", desc: "Counter-curved logarithmic spiral arms" },
+  { id: "hierarchical_pyramid", label: "Top-Down Pyramid Funnel", desc: "Vertical apex-to-base multi-tier divergence" },
+  { id: "triangular_lattice", label: "Honeycomb DeFi Lattice", desc: "Tilted isometric staggered mesh grid" },
+  { id: "bipartite_corridor", label: "Dual-Wall Harp Corridor", desc: "Left ingress wall cross-wired to right exit sinks" },
 ]
 
 const THREAT_COMBINATIONS: Array<{ id: string; label: string; defaultMotif: GraphTopologyMotif }> = [
@@ -270,10 +287,308 @@ const THREAT_COMBINATIONS: Array<{ id: string; label: string; defaultMotif: Grap
   { id: "lazarus+stargate+layerzero", label: "Lazarus APT + Stargate + LayerZero", defaultMotif: "bridge_multiverse" },
   { id: "nested_mixer+split_peel_ring", label: "Nested Mixer + Split Peel Rings", defaultMotif: "peel_cascade" },
   { id: "flash_loan+wash_trading+sybil", label: "Flash Loan + Wash Ring + Sybil", defaultMotif: "sybil_ring_mesh" },
-  { id: "pig_butchering+otc_brokerage+offshore_cex", label: "Pig Butchering + OTC + Offshore CEX", defaultMotif: "adaptive" },
+  { id: "pig_butchering+otc_brokerage+offshore_cex", label: "Pig Butchering + OTC + Offshore CEX", defaultMotif: "hierarchical_pyramid" },
   { id: "tornado_cash+darknet+offshore_cex", label: "Mixer + Darknet Escrow + CEX", defaultMotif: "mixer_mesh" },
-  { id: "ransomware+stargate+split_peel_ring", label: "Ransomware + Cross-Bridge + Peel", defaultMotif: "peel_cascade" },
+  { id: "ransomware+stargate+split_peel_ring", label: "Ransomware + Cross-Bridge + Peel", defaultMotif: "orbital_helix" },
+  { id: "infinite_mint+flash_loan+wash_trading", label: "Infinite Mint + Flash Loan + Wash", defaultMotif: "triangular_lattice" },
+  { id: "sanctioned_entity+otc_brokerage", label: "OFAC Entity + OTC Desk Harp Corridor", defaultMotif: "bipartite_corridor" },
+  { id: "casino+dusting_attack+sybil", label: "Crypto Casino + Dusting + Sybil", defaultMotif: "orbital_helix" },
+  { id: "corporate_multisig+aave_lending+market_maker", label: "Multisig Custody + Aave + Market Maker", defaultMotif: "triangular_lattice" },
 ]
+
+/**
+ * Computes motif-specific 2D coordinates so every graph motif & combination exhibits
+ * a genuinely distinct spatial arrangement across both full-canvas D3 physics and mini cards.
+ */
+function computeArrangementTargets(params: {
+  nodes: GraphNode[]
+  links: GraphLink[]
+  width: number
+  height: number
+  motif: GraphTopologyMotif
+  seed: number
+  padding?: number
+}): {
+  targets: Map<string, { x: number; y: number }>
+  distFromTarget: Map<string, number>
+  branchRoot: Map<string, string>
+  degreeMap: Map<string, number>
+} {
+  const { nodes, links, width, height, motif, seed } = params
+  const pad = params.padding ?? Math.min(width, height) * 0.08
+  const usableW = Math.max(80, width - pad * 2)
+  const usableH = Math.max(60, height - pad * 2)
+  const cx = width / 2
+  const cy = height / 2
+
+  const adjMap = new Map<string, string[]>()
+  const degreeMap = new Map<string, number>()
+  nodes.forEach(n => {
+    adjMap.set(n.id, [])
+    degreeMap.set(n.id, 0)
+  })
+  links.forEach(l => {
+    const sId = typeof l.source === "object" ? (l.source as any).id : l.source
+    const tId = typeof l.target === "object" ? (l.target as any).id : l.target
+    if (adjMap.has(sId)) {
+      adjMap.get(sId)!.push(tId)
+      degreeMap.set(sId, (degreeMap.get(sId) || 0) + 1)
+    }
+    if (adjMap.has(tId)) {
+      adjMap.get(tId)!.push(sId)
+      degreeMap.set(tId, (degreeMap.get(tId) || 0) + 1)
+    }
+  })
+
+  const targetNode = nodes.find(n => n.nodeType === "target") || nodes[0]
+  const targetId = targetNode?.id || ""
+
+  const distFromTarget = new Map<string, number>([[targetId, 0]])
+  const branchRoot = new Map<string, string>()
+  const queue: string[] = [targetId]
+  const hop1 = adjMap.get(targetId) || []
+  hop1.forEach(h => branchRoot.set(h, h))
+
+  let qh = 0
+  while (qh < queue.length) {
+    const cur = queue[qh++]
+    const d = distFromTarget.get(cur) || 0
+    for (const nb of adjMap.get(cur) || []) {
+      if (!distFromTarget.has(nb)) {
+        distFromTarget.set(nb, d + 1)
+        branchRoot.set(nb, branchRoot.get(cur) || nb)
+        queue.push(nb)
+      }
+    }
+  }
+
+  const uniqueRoots = Array.from(new Set(Array.from(branchRoot.values())))
+  const rootIndexMap = new Map<string, number>()
+  uniqueRoots.forEach((r, idx) => rootIndexMap.set(r, idx))
+
+  const targets = new Map<string, { x: number; y: number }>()
+  const N = Math.max(1, nodes.length)
+
+  if (motif === "peel_cascade") {
+    // 3 parallel horizontal sinusoidal rivers flowing left -> right
+    const laneCount = 3
+    nodes.forEach((n, idx) => {
+      if (n.id === targetId) {
+        targets.set(n.id, { x: pad + usableW * 0.06, y: cy })
+        return
+      }
+      const hop = Math.min(5, distFromTarget.get(n.id) ?? (n.layer || 2))
+      const bIdx = rootIndexMap.get(branchRoot.get(n.id) || "") ?? idx
+      const lane = bIdx % laneCount
+      const laneY = pad + ((lane + 0.5) / laneCount) * usableH
+      const progressX = (hop / 5) * usableW * 0.86 + ((idx % 5) - 2) * (usableW * 0.025)
+      const waveY = Math.sin(hop * 1.45 + lane * 1.3 + idx * 0.35) * (usableH * 0.11)
+      targets.set(n.id, { x: pad + usableW * 0.08 + progressX, y: laneY + waveY })
+    })
+  } else if (motif === "starburst_drainer") {
+    // Bow-Tie Split: Left Ingress Fan -> Pinched Target Hub -> Right Mule Fan
+    const leftNodes: GraphNode[] = []
+    const rightNodes: GraphNode[] = []
+    nodes.forEach((n, idx) => {
+      if (n.id === targetId) {
+        targets.set(n.id, { x: cx, y: cy })
+      } else if (n.nodeType === "victim" || n.layer === 1 || (idx % 3 === 0 && n.nodeType !== "cex" && n.nodeType !== "mixer")) {
+        leftNodes.push(n)
+      } else {
+        rightNodes.push(n)
+      }
+    })
+    leftNodes.forEach((n, i) => {
+      const frac = leftNodes.length <= 1 ? 0.5 : i / (leftNodes.length - 1)
+      const angle = Math.PI * 0.65 + frac * Math.PI * 0.70
+      const hop = distFromTarget.get(n.id) ?? (n.layer || 2)
+      const dist = (0.24 + (hop % 3) * 0.11) * usableW
+      targets.set(n.id, { x: cx + dist * Math.cos(angle), y: cy + dist * 0.68 * Math.sin(angle) })
+    })
+    rightNodes.forEach((n, i) => {
+      const frac = rightNodes.length <= 1 ? 0.5 : i / (rightNodes.length - 1)
+      const angle = -Math.PI * 0.36 + frac * Math.PI * 0.72
+      const hop = distFromTarget.get(n.id) ?? (n.layer || 3)
+      const dist = (0.18 + ((hop - 1) % 4) * 0.105) * usableW
+      targets.set(n.id, { x: cx + dist * Math.cos(angle), y: cy + dist * 0.72 * Math.sin(angle) })
+    })
+  } else if (motif === "mixer_mesh") {
+    // Binary Star Dumbbell: Left Twin Globe <-> Right Twin Globe
+    const leftC = { x: cx - usableW * 0.25, y: cy }
+    const rightC = { x: cx + usableW * 0.25, y: cy }
+    nodes.forEach((n, idx) => {
+      if (n.id === targetId) {
+        targets.set(n.id, { x: leftC.x, y: leftC.y })
+        return
+      }
+      const bIdx = rootIndexMap.get(branchRoot.get(n.id) || "") ?? idx
+      const isRight = n.nodeType === "mixer" || n.nodeType === "sanctioned_pool" || n.nodeType === "cex" || bIdx % 2 === 1
+      const c = isRight ? rightC : leftC
+      const ang = ((idx * 137.508 + seed) % 360) * (Math.PI / 180)
+      const r = (0.06 + ((distFromTarget.get(n.id) || 2) / 6) * 0.17) * Math.min(usableW, usableH * 1.45)
+      targets.set(n.id, { x: c.x + r * Math.cos(ang), y: c.y + r * Math.sin(ang) })
+    })
+  } else if (motif === "bridge_multiverse") {
+    // 6-Island Archipelago Grid around empty sea
+    const islands = [
+      { x: pad + usableW * 0.18, y: pad + usableH * 0.22 },
+      { x: cx, y: pad + usableH * 0.16 },
+      { x: pad + usableW * 0.82, y: pad + usableH * 0.22 },
+      { x: pad + usableW * 0.18, y: pad + usableH * 0.78 },
+      { x: cx, y: pad + usableH * 0.84 },
+      { x: pad + usableW * 0.82, y: pad + usableH * 0.78 },
+    ]
+    nodes.forEach((n, idx) => {
+      if (n.id === targetId) {
+        targets.set(n.id, { x: cx, y: cy })
+        return
+      }
+      const bIdx = rootIndexMap.get(branchRoot.get(n.id) || "") ?? idx
+      const island = islands[bIdx % islands.length]
+      const ang = ((idx * 119 + seed) % 360) * (Math.PI / 180)
+      const r = (0.03 + ((idx % 5) * 0.025)) * Math.min(usableW, usableH * 1.3)
+      targets.set(n.id, { x: island.x + r * Math.cos(ang), y: island.y + r * Math.sin(ang) })
+    })
+  } else if (motif === "sybil_ring_mesh") {
+    // Nested Polygon Satellite Halos in 4 quadrants around target
+    const ringCenters = [
+      { x: cx - usableW * 0.24, y: cy - usableH * 0.22 },
+      { x: cx + usableW * 0.24, y: cy - usableH * 0.22 },
+      { x: cx - usableW * 0.24, y: cy + usableH * 0.22 },
+      { x: cx + usableW * 0.24, y: cy + usableH * 0.22 },
+    ]
+    const buckets: GraphNode[][] = [[], [], [], []]
+    nodes.forEach((n, idx) => {
+      if (n.id === targetId) {
+        targets.set(n.id, { x: cx, y: cy })
+      } else {
+        const bIdx = rootIndexMap.get(branchRoot.get(n.id) || "") ?? idx
+        buckets[bIdx % 4].push(n)
+      }
+    })
+    buckets.forEach((grp, gIdx) => {
+      const center = ringCenters[gIdx]
+      const polyR = Math.min(usableW, usableH * 1.3) * 0.17
+      grp.forEach((n, i) => {
+        const layerRing = (i >= Math.ceil(grp.length * 0.65)) ? polyR * 0.52 : polyR
+        const ang = (i / Math.max(1, grp.length)) * Math.PI * 2 + gIdx * 0.4
+        targets.set(n.id, { x: center.x + layerRing * Math.cos(ang), y: center.y + layerRing * Math.sin(ang) })
+      })
+    })
+  } else if (motif === "orbital_helix") {
+    // 3 Sweeping Logarithmic Spiral Galaxy Arms
+    const arms = 3
+    nodes.forEach((n, idx) => {
+      if (n.id === targetId) {
+        targets.set(n.id, { x: cx, y: cy })
+        return
+      }
+      const bIdx = rootIndexMap.get(branchRoot.get(n.id) || "") ?? idx
+      const arm = bIdx % arms
+      const hop = distFromTarget.get(n.id) ?? (n.layer || 2)
+      const t = Math.min(1, (hop + (idx % 6) * 0.22) / 5.5)
+      const theta = arm * ((Math.PI * 2) / arms) + t * Math.PI * 2.15 + ((seed % 360) * Math.PI) / 180
+      const rx = usableW * 0.44 * (0.14 + t * 0.86)
+      const ry = usableH * 0.44 * (0.14 + t * 0.86)
+      targets.set(n.id, { x: cx + rx * Math.cos(theta), y: cy + ry * Math.sin(theta) })
+    })
+  } else if (motif === "hierarchical_pyramid") {
+    // Top-Down Vertical Expanding Pyramid Cascade
+    const byHop: GraphNode[][] = [[], [], [], [], [], []]
+    nodes.forEach(n => {
+      const h = n.id === targetId ? 0 : Math.min(5, Math.max(1, distFromTarget.get(n.id) ?? (n.layer || 3)))
+      byHop[h].push(n)
+    })
+    byHop.forEach((row, hIdx) => {
+      const yPos = pad + (hIdx / 5) * usableH
+      const rowSpanW = Math.min(usableW, (0.18 + hIdx * 0.165) * usableW)
+      row.forEach((n, colIdx) => {
+        const xPos = row.length <= 1 ? cx : cx - rowSpanW / 2 + (colIdx / (row.length - 1)) * rowSpanW
+        targets.set(n.id, { x: xPos, y: yPos + ((colIdx % 2) - 0.5) * (usableH * 0.025) })
+      })
+    })
+  } else if (motif === "triangular_lattice") {
+    // Tilted Staggered Honeycomb Isometric Grid
+    const cols = Math.max(4, Math.ceil(Math.sqrt(N * 1.45)))
+    const rows = Math.max(3, Math.ceil(N / cols))
+    const cellW = usableW / Math.max(1, cols)
+    const cellH = usableH / Math.max(1, rows)
+    const rot = ((seed % 40) - 20) * (Math.PI / 180)
+    const cosR = Math.cos(rot), sinR = Math.sin(rot)
+    nodes.forEach((n, idx) => {
+      const r = Math.floor(idx / cols)
+      const c = idx % cols
+      const gx = (c + (r % 2) * 0.5 - (cols - 1) / 2) * cellW * 0.88
+      const gy = (r - (rows - 1) / 2) * cellH * 0.88
+      targets.set(n.id, { x: cx + gx * cosR - gy * sinR, y: cy + gx * sinR + gy * cosR })
+    })
+  } else if (motif === "bipartite_corridor") {
+    // Left Ingress Wall <-> Center Bridge Hub <-> Right Exit Wall
+    const leftWall: GraphNode[] = []
+    const midSpine: GraphNode[] = []
+    const rightWall: GraphNode[] = []
+    nodes.forEach((n, idx) => {
+      if (n.id === targetId || n.nodeType === "bridge" || n.nodeType === "mixer") {
+        midSpine.push(n)
+      } else if (n.nodeType === "victim" || n.nodeType === "sybil_node" || n.layer === 1 || idx % 3 === 0) {
+        leftWall.push(n)
+      } else {
+        rightWall.push(n)
+      }
+    })
+    leftWall.forEach((n, i) => {
+      const y = leftWall.length <= 1 ? cy : pad + (i / (leftWall.length - 1)) * usableH
+      targets.set(n.id, { x: pad + usableW * 0.10 + ((i % 2) * usableW * 0.04), y })
+    })
+    midSpine.forEach((n, i) => {
+      const y = midSpine.length <= 1 ? cy : pad + usableH * 0.08 + (i / (midSpine.length - 1)) * (usableH * 0.84)
+      targets.set(n.id, { x: cx + (((i % 3) - 1) * usableW * 0.06), y })
+    })
+    rightWall.forEach((n, i) => {
+      const y = rightWall.length <= 1 ? cy : pad + (i / (rightWall.length - 1)) * usableH
+      targets.set(n.id, { x: pad + usableW * 0.90 - ((i % 2) * usableW * 0.04), y })
+    })
+  } else {
+    // "adaptive": Asymmetric Community Lobes rotated deterministically by seed
+    const branchSizes = new Map<string, number>()
+    branchRoot.forEach(r => branchSizes.set(r, (branchSizes.get(r) || 0) + 1))
+    const clusterCenters = new Map<string, { x: number; y: number; angle: number }>()
+    const baseRotation = ((seed % 360) * Math.PI) / 180
+
+    uniqueRoots.forEach((rootId, i) => {
+      const hash = rootId.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0)
+      const angleJitter = ((hash % 23) - 11) * 0.04
+      const angle = baseRotation + (i / Math.max(1, uniqueRoots.length)) * 2 * Math.PI + angleJitter
+      const clusterSz = branchSizes.get(rootId) || 2
+      const lobeScale = Math.min(usableW, usableH * 1.4)
+      const lobeDist = lobeScale * (0.20 + Math.min(0.24, clusterSz * 0.016) + (hash % 15) * 0.004)
+      clusterCenters.set(rootId, {
+        x: cx + lobeDist * Math.cos(angle),
+        y: cy + lobeDist * Math.sin(angle),
+        angle
+      })
+    })
+
+    nodes.forEach(n => {
+      if (n.id === targetId) {
+        targets.set(n.id, { x: cx, y: cy })
+        return
+      }
+      const hops = distFromTarget.get(n.id) || (n.layer || 2)
+      const root = branchRoot.get(n.id) || uniqueRoots[0] || ""
+      const center = clusterCenters.get(root) || { x: cx, y: cy, angle: Math.PI / 4 }
+      const addrCode = n.address ? n.address.charCodeAt(4) * 7 + n.address.charCodeAt(6) * 13 : 17
+      const localAngle = center.angle + Math.sin(addrCode + hops * 2.1) * 1.35
+      const localSpread = ((hops - 1) * 0.06 + (addrCode % 30) * 0.002) * Math.min(usableW, usableH * 1.3)
+      targets.set(n.id, {
+        x: center.x + localSpread * Math.cos(localAngle),
+        y: center.y + localSpread * Math.sin(localAngle),
+      })
+    })
+  }
+
+  return { targets, distFromTarget, branchRoot, degreeMap }
+}
 
 const TEMPORAL_STAGES: { id: TemporalStage; title: string; subtitle: string; icon: string; layer: number[] }[] = [
   { id: "all", title: "Full Network", subtitle: "All lifecycle hops", icon: "🌐", layer: [0, 1, 2, 3, 4, 5] },
@@ -432,14 +747,14 @@ function GraphContent() {
     }
   }, [currentSeed, dataMode, chain, motif, combination])
 
-  // ─── Generate 6 Graph Possibilities & Threat Combinations Side-by-Side ──
+  // ─── Generate 12 Graph Possibilities & Distinct Arrangements Side-by-Side ──
   const fetchPossibilities = async (shuffleSeed = false) => {
     setShowPossibilities(true)
     setIsLoadingPossibilities(true)
     try {
       const seedParam = shuffleSeed ? `&seed=${Math.floor(Math.random() * 899999) + 100000}` : ""
       const res = await fetch(
-        `/api/graph?address=${encodeURIComponent(address)}&depth=${depth[0]}&chain=${encodeURIComponent(chain)}&possibilities=1${seedParam}`
+        `/api/graph?address=${encodeURIComponent(address)}&depth=${depth[0]}&chain=${encodeURIComponent(chain)}&possibilities=12${seedParam}`
       )
       if (!res.ok) throw new Error("Failed to generate graph possibilities")
       const json = await res.json()
@@ -452,6 +767,7 @@ function GraphContent() {
   }
 
   const applyPossibility = (item: GraphPossibilityItem) => {
+    nodePositionsRef.current.clear()
     setDataMode("synthetic")
     setMotif(item.motif)
     setCombination(item.combination)
@@ -460,7 +776,7 @@ function GraphContent() {
     if (item.graph.nodes?.length) setSelectedNode(item.graph.nodes[0])
     setSelectedLink(null)
     setActivePath([])
-    toast.success(`Loaded graph: ${item.title} (${item.graph.nodes.length} nodes)`)
+    toast.success(`Loaded arrangement: ${item.title} (${item.graph.nodes.length} nodes)`)
   }
 
   const handleExplore = (targetAddr?: string) => {
@@ -986,85 +1302,23 @@ function GraphContent() {
         .force("collide", d3.forceCollide().radius((d: any) => getNodeMetrics(d).halo + 6))
     } else {
       // ═══════════════════════════════════════════════════════════
-      // ASYMMETRIC COMMUNITY-DRIVEN CONSTELLATION LAYOUT
-      // Clusters nodes around off-center structural gravity pockets
-      // (peel chains, CEX lobes, bridge subgraphs) instead of a
-      // symmetrical circular wheel.
+      // MOTIF-DRIVEN DISTINCT ARCHITECTURAL ARRANGEMENTS (10 SHAPES)
       // ═══════════════════════════════════════════════════════════
-      const cx = width / 2
-      const cy = height / 2
-
-      const adjMap = new Map<string, string[]>()
-      const degreeMap = new Map<string, number>()
-      nodesCopy.forEach(n => {
-        adjMap.set(n.id, [])
-        degreeMap.set(n.id, 0)
-      })
-      linksCopy.forEach(l => {
-        const sId = typeof l.source === "object" ? (l.source as any).id : l.source
-        const tId = typeof l.target === "object" ? (l.target as any).id : l.target
-        if (adjMap.has(sId)) {
-          adjMap.get(sId)!.push(tId)
-          degreeMap.set(sId, (degreeMap.get(sId) || 0) + 1)
-        }
-        if (adjMap.has(tId)) {
-          adjMap.get(tId)!.push(sId)
-          degreeMap.set(tId, (degreeMap.get(tId) || 0) + 1)
-        }
-      })
-
+      const activeMotif: GraphTopologyMotif = graphData?.motif || motif || "adaptive"
+      const activeSeed: number = graphData?.seed || currentSeed || 1337
       const targetNode = nodesCopy.find(n => n.nodeType === "target") || nodesCopy[0]
       const targetId = targetNode?.id || ""
 
-      // BFS Distance & Branch Sector Discovery
-      const distFromTarget = new Map<string, number>()
-      const branchRoot = new Map<string, string>()
-      distFromTarget.set(targetId, 0)
-      const queue: string[] = [targetId]
-
-      const hop1Neighbors = adjMap.get(targetId) || []
-      hop1Neighbors.forEach(hId => branchRoot.set(hId, hId))
-
-      let qHead = 0
-      while (qHead < queue.length) {
-        const curr = queue[qHead++]
-        const d = distFromTarget.get(curr)!
-        for (const nb of adjMap.get(curr) || []) {
-          if (!distFromTarget.has(nb)) {
-            distFromTarget.set(nb, d + 1)
-            const root = branchRoot.get(curr) || nb
-            branchRoot.set(nb, root)
-            queue.push(nb)
-          }
-        }
-      }
-
-      // Compute cluster size per branch root to drive asymmetric lobe distances
-      const branchSizes = new Map<string, number>()
-      branchRoot.forEach((rootId) => {
-        branchSizes.set(rootId, (branchSizes.get(rootId) || 0) + 1)
+      const { targets, degreeMap } = computeArrangementTargets({
+        nodes: nodesCopy as GraphNode[],
+        links: linksCopy as GraphLink[],
+        width,
+        height,
+        motif: activeMotif,
+        seed: activeSeed,
+        padding: 58,
       })
 
-      const uniqueRoots = Array.from(new Set(Array.from(branchRoot.values())))
-      const clusterCenters = new Map<string, { x: number; y: number; angle: number }>()
-      const baseRotation = (((address.charCodeAt(2) || 1) * 41) % 360) * (Math.PI / 180)
-
-      uniqueRoots.forEach((rootId, i) => {
-        const hash = rootId.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0)
-        // Organic non-uniform angle jitter prevents stiff geometric spokes
-        const angleJitter = ((hash % 23) - 11) * 0.035
-        const angle = baseRotation + (i / Math.max(1, uniqueRoots.length)) * 2 * Math.PI + angleJitter
-        const clusterSz = branchSizes.get(rootId) || 2
-        // Larger sub-communities pull further out into distinct spatial lobes
-        const lobeDist = 90 + Math.min(155, clusterSz * 11) + (hash % 45)
-        clusterCenters.set(rootId, {
-          x: cx + lobeDist * Math.cos(angle),
-          y: cy + lobeDist * Math.sin(angle),
-          angle
-        })
-      })
-
-      // Seed positions around their respective community centroid (or center for target)
       nodesCopy.forEach(n => {
         const cached = nodePositionsRef.current.get(n.id)
         if (cached) {
@@ -1072,35 +1326,30 @@ function GraphContent() {
           n.y = cached.y
           return
         }
-        if (n.id === targetId) {
-          n.x = cx - 20 + ((address.charCodeAt(3) || 5) % 40)
-          n.y = cy - 15 + ((address.charCodeAt(5) || 7) % 30)
-          return
-        }
-        const hops = distFromTarget.get(n.id) || (n.layer || 2)
-        const root = branchRoot.get(n.id) || uniqueRoots[0] || ""
-        const center = clusterCenters.get(root) || { x: cx, y: cy, angle: Math.PI / 4 }
-        const addrCode = n.address ? n.address.charCodeAt(4) * 7 + n.address.charCodeAt(6) * 13 : 17
-        const localAngle = center.angle + Math.sin(addrCode + hops * 2.1) * 1.35
-        const localSpread = (hops - 1) * 34 + (addrCode % 42)
-
-        n.x = center.x + localSpread * Math.cos(localAngle)
-        n.y = center.y + localSpread * Math.sin(localAngle)
+        const pos = targets.get(n.id)
+        n.x = pos ? pos.x : width / 2
+        n.y = pos ? pos.y : height / 2
       })
 
-      // Volume & structural motif aware edge lengths
+      // Structural motif aware edge lengths & spatial attraction strength
+      const isGeometricMotif = activeMotif !== "adaptive"
+      const xyPullStrength = isGeometricMotif ? 0.24 : 0.085
+
       const getLinkDist = (l: any) => {
         const stage = l.stage || ""
         const val = l.value || 0
-        if (stage === "peel") return 38 // Tight sequential peeling spines
+        if (activeMotif === "peel_cascade" || activeMotif === "bipartite_corridor") return 48
+        if (activeMotif === "bridge_multiverse") return stage === "anonymize" ? 95 : 40
+        if (stage === "peel") return 38
         if (stage === "core") return val > 100000 ? 46 : 58
-        if (stage === "anonymize") return 50 // Tight mixer/wash ring
+        if (stage === "anonymize") return 50
         if (stage === "ingress") return 68
         if (stage === "egress") return 76
         return val > 50000 ? 48 : 66
       }
 
       const getLinkStrength = (l: any) => {
+        if (isGeometricMotif) return 0.22
         const stage = l.stage || ""
         if (stage === "peel" || stage === "anonymize") return 0.72
         if ((l.value || 0) > 80000) return 0.65
@@ -1112,25 +1361,17 @@ function GraphContent() {
         .force("charge", d3.forceManyBody().strength((d: any) => {
           const deg = degreeMap.get(d.id) || 1
           const m = getNodeMetrics(d)
+          if (isGeometricMotif) return m.isSatellite ? -32 : -78
           if (d.nodeType === "target") return -380
           if (deg >= 6 || m.priority === 2) return -220
           if (m.isSatellite) return -42
           return -75 - Math.min(80, deg * 8)
         }))
         .force("collide", d3.forceCollide().radius((d: any) => getNodeMetrics(d).halo + 6).strength(0.84))
-        // Pull each node gently toward its own community lobe centroid instead of canvas center!
-        .force("x", d3.forceX((d: any) => {
-          if (d.id === targetId) return cx
-          const root = branchRoot.get(d.id)
-          return (root && clusterCenters.get(root)?.x) || cx
-        }).strength((d: any) => (d.id === targetId ? 0.14 : 0.075)))
-        .force("y", d3.forceY((d: any) => {
-          if (d.id === targetId) return cy
-          const root = branchRoot.get(d.id)
-          return (root && clusterCenters.get(root)?.y) || cy
-        }).strength((d: any) => (d.id === targetId ? 0.14 : 0.075)))
-        .alphaDecay(0.022)
-        .velocityDecay(0.35)
+        .force("x", d3.forceX((d: any) => targets.get(d.id)?.x ?? width / 2).strength((d: any) => (d.id === targetId && !isGeometricMotif ? 0.14 : xyPullStrength)))
+        .force("y", d3.forceY((d: any) => targets.get(d.id)?.y ?? height / 2).strength((d: any) => (d.id === targetId && !isGeometricMotif ? 0.14 : xyPullStrength)))
+        .alphaDecay(0.024)
+        .velocityDecay(0.36)
     }
 
     simulationRef.current = simulation
@@ -2078,10 +2319,10 @@ function GraphContent() {
                   ? "bg-yellow-500 text-black font-bold hover:bg-yellow-400"
                   : "text-yellow-300 hover:bg-yellow-500/20"
               }`}
-              title="Generate and compare 6 different graph structures & combinations side-by-side"
+              title="Generate and compare 12 distinct graph arrangements & threat combinations"
             >
               <Sparkles className="w-4 h-4 mr-1.5" />
-              6 Possibilities
+              12 Possibilities
             </Button>
 
             <Button 
@@ -2269,7 +2510,7 @@ function GraphContent() {
                   Multi-Graph Possibilities &amp; Combinations Studio
                 </CardTitle>
                 <CardDescription className="text-[11px] text-gray-400">
-                  Compare 6 distinct structural topologies and fused threat combinations. Click any constellation card to open it on the main canvas.
+                  Compare 12 distinct graph arrangements and fused threat combinations. Each card renders its unique structural layout — click any card to load it onto the interactive canvas.
                 </CardDescription>
               </div>
               <div className="flex items-center gap-2">
@@ -2281,7 +2522,7 @@ function GraphContent() {
                   className="border-yellow-500/40 text-yellow-300 hover:bg-yellow-500/20 text-xs h-8"
                 >
                   {isLoadingPossibilities ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" /> : <Dices className="w-3.5 h-3.5 mr-1.5" />}
-                  Shuffle 6 More
+                  Shuffle 12 More
                 </Button>
                 <Button
                   size="sm"
@@ -2296,26 +2537,25 @@ function GraphContent() {
             </CardHeader>
             <CardContent className="p-4">
               {isLoadingPossibilities ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {Array.from({ length: 6 }).map((_, idx) => (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                  {Array.from({ length: 12 }).map((_, idx) => (
                     <div key={idx} className="h-48 rounded-xl bg-white/5 border border-yellow-500/15 animate-pulse" />
                   ))}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                   {possibilities.map((item) => {
                     const miniNodes = item.graph.nodes || []
                     const miniLinks = item.graph.links || []
-                    const posMap = new Map<string, { x: number; y: number }>()
-                    const W = 260, H = 115, CX = W / 2, CY = H / 2
-                    miniNodes.forEach((n, idx) => {
-                      if (n.nodeType === "target" || idx === 0) {
-                        posMap.set(n.id, { x: CX, y: CY })
-                      } else {
-                        const ring = ((n.layer || 2) / 5) * 44 + 10
-                        const ang = ((idx * 137.508 + item.seed) % 360) * (Math.PI / 180)
-                        posMap.set(n.id, { x: CX + ring * 1.9 * Math.cos(ang), y: CY + ring * 0.95 * Math.sin(ang) })
-                      }
+                    const W = 260, H = 122
+                    const { targets: posMap } = computeArrangementTargets({
+                      nodes: miniNodes,
+                      links: miniLinks,
+                      width: W,
+                      height: H,
+                      motif: item.motif,
+                      seed: item.seed,
+                      padding: 12,
                     })
                     const riskScore = item.graph.stats?.riskScore ?? 75
 

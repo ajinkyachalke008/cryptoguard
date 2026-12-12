@@ -114,7 +114,11 @@ export type GraphTopologyMotif =
   | "starburst_drainer"
   | "mixer_mesh"
   | "bridge_multiverse"
-  | "sybil_ring_mesh";
+  | "sybil_ring_mesh"
+  | "orbital_helix"
+  | "hierarchical_pyramid"
+  | "triangular_lattice"
+  | "bipartite_corridor";
 
 export interface CanonicalForensicCase {
   caseId: string; // e.g. "CASE-SIM-TORNADO-839102"
@@ -426,6 +430,10 @@ const VALID_TOPOLOGY_MOTIFS: GraphTopologyMotif[] = [
   "mixer_mesh",
   "bridge_multiverse",
   "sybil_ring_mesh",
+  "orbital_helix",
+  "hierarchical_pyramid",
+  "triangular_lattice",
+  "bipartite_corridor",
 ];
 
 export function generateSyntheticCase(options: GenerateCaseOptions): CanonicalForensicCase {
@@ -3583,7 +3591,7 @@ export function generateSyntheticCase(options: GenerateCaseOptions): CanonicalFo
     });
   }
 
-  // Motif 5: Secondary Bridge / DeFi Arbitrage Liquidity Lobe (5–7 interconnected L2/AMM nodes)
+  // Motif 5: Secondary Bridge / DeFi Arbitrage Liquidity Lobe + Specialized Geometric Structures
   const secondaryHub = accounts.find(a => (a.nodeType === "bridge" || a.nodeType === "defi") && a.id !== cexOrDefiHub?.id && a.id !== mixerOrBridge?.id) || d2Nodes[2] || d2Nodes[0];
   if (secondaryHub) {
     const arbCount = resolvedMotif === "mixer_mesh" ? 7 : 6 + (seed % 2);
@@ -3599,6 +3607,66 @@ export function generateSyntheticCase(options: GenerateCaseOptions): CanonicalFo
     if (arbNodes.length >= 4) {
       createTx(arbNodes[0], arbNodes[3], parseFloat((baseTokenAmount * 0.007).toFixed(6)), "peel", "Triangular Swap Closure", "MEV arbitrage rebalance", 24);
     }
+  }
+
+  // Dedicated Motif 6..9 Structural Additions (ensures distinctly varying node/link topologies)
+  if (resolvedMotif === "orbital_helix") {
+    for (let arm = 0; arm < 3; arm++) {
+      let prev = d2Nodes[arm % d2Nodes.length] || targetAccount;
+      for (let hopStep = 1; hopStep <= 5; hopStep++) {
+        const armNode = makeLeafAcc(11100 + arm * 20 + hopStep, `Helix Arm ${arm + 1} · Hop ${hopStep}`, hopStep % 2 === 0 ? "bridge" : "peel_hop", "Spiral Drift Relay", Math.min(5, hopStep), prev, 0.85);
+        createTx(prev, armNode, parseFloat((baseTokenAmount * (0.025 / hopStep)).toFixed(6)), "peel", `Spiral Arm #${arm + 1} Relay`, "Curved timing-delayed hop", 10 + hopStep * 4);
+        prev = armNode;
+      }
+    }
+  } else if (resolvedMotif === "hierarchical_pyramid") {
+    const tierCounts = [3, 5, 7];
+    let prevTier = [targetAccount];
+    tierCounts.forEach((cnt, tIdx) => {
+      const nextTier: CanonicalAccount[] = [];
+      for (let k = 0; k < cnt; k++) {
+        const parent = prevTier[k % prevTier.length];
+        const nt: NodeType = tIdx === 0 ? "bridge" : tIdx === 1 ? "peel_hop" : "cold_wallet";
+        const pNode = makeLeafAcc(11200 + tIdx * 30 + k, `Pyramid Tier ${tIdx + 2}-${k + 1}`, nt, "Funnel Distribution Node", Math.min(5, tIdx + 2), parent, 0.8);
+        createTx(parent, pNode, parseFloat((baseTokenAmount * 0.014).toFixed(6)), "egress", "Tiered Pyramid Split", "Top-down multi-tier funneling", 15 + tIdx * 5);
+        nextTier.push(pNode);
+      }
+      prevTier = nextTier;
+    });
+  } else if (resolvedMotif === "triangular_lattice") {
+    const meshNodes: CanonicalAccount[] = [];
+    for (let m = 0; m < 12; m++) {
+      const parent = d3Nodes[m % Math.max(1, d3Nodes.length)] || targetAccount;
+      const nt: NodeType = m % 3 === 0 ? "defi" : m % 3 === 1 ? "market_maker" : "contract";
+      const mn = makeLeafAcc(11300 + m, `Lattice Mesh Vault #${m + 1}`, nt, "Triangulated Collateral Pool", Math.min(5, 2 + (m % 4)), parent, 0.7);
+      meshNodes.push(mn);
+      createTx(parent, mn, parseFloat((baseTokenAmount * 0.011).toFixed(6)), "core", "Lattice Injection", "Cross-collateralized liquidity injection", 12 + m);
+    }
+    for (let i = 0; i < meshNodes.length; i++) {
+      createTx(meshNodes[i], meshNodes[(i + 1) % meshNodes.length], parseFloat((baseTokenAmount * 0.008).toFixed(6)), "peel", "Lattice Edge Swap", "Triangulated arbitrage balance", 18 + i);
+      if (i + 3 < meshNodes.length) {
+        createTx(meshNodes[i], meshNodes[i + 3], parseFloat((baseTokenAmount * 0.006).toFixed(6)), "anonymize", "Lattice Diagonal Hedge", "Multi-pool hedging path", 22 + i);
+      }
+    }
+  } else if (resolvedMotif === "bipartite_corridor") {
+    const leftWall: CanonicalAccount[] = [];
+    const rightWall: CanonicalAccount[] = [];
+    for (let l = 0; l < 6; l++) {
+      const ln = makeLeafAcc(11400 + l, `Bipartite Ingress #${l + 1}`, l % 2 === 0 ? "victim" : "sybil_node", "Left-Wall Settlement Source", 2, targetAccount, 0.5);
+      leftWall.push(ln);
+      createTx(ln, targetAccount, parseFloat((baseTokenAmount * 0.015).toFixed(6)), "ingress", "Corridor Wall Inflow", "Synchronized source inflow", 8 + l * 2);
+    }
+    for (let r = 0; r < 6; r++) {
+      const rn = makeLeafAcc(11450 + r, `Bipartite Exit Sink #${r + 1}`, r % 2 === 0 ? "cex" : "otc_broker", "Right-Wall Exit Sink", 4, d2Nodes[r % d2Nodes.length] || targetAccount, 0.78);
+      rightWall.push(rn);
+      createTx(targetAccount, rn, parseFloat((baseTokenAmount * 0.014).toFixed(6)), "egress", "Corridor Wall Exit", "Parallel liquidity clearing", 16 + r * 2);
+    }
+    leftWall.forEach((lw, idx) => {
+      const rwA = rightWall[idx % rightWall.length];
+      const rwB = rightWall[(idx + 2) % rightWall.length];
+      createTx(lw, rwA, parseFloat((baseTokenAmount * 0.007).toFixed(6)), "anonymize", "Cross-Corridor Bypass A", "Bipartite ledger crossing", 21 + idx);
+      createTx(lw, rwB, parseFloat((baseTokenAmount * 0.005).toFixed(6)), "anonymize", "Cross-Corridor Bypass B", "Secondary bipartite rail", 25 + idx);
+    });
   }
 
   // ═════════════════════════════════════════════════════════════════════════
@@ -3817,19 +3885,21 @@ export function projectCaseToGraph(
 }
 
 /**
- * Generates 6 structural graph possibilities and multi-threat combinations
- * for side-by-side comparison and instant exploration in CryptoGuard.
+ * Generates up to 12 distinct structural graph possibilities and multi-threat combinations
+ * across 10 topology motifs for side-by-side comparison and exploration in CryptoGuard.
  */
 export function generateGraphPossibilities(params: {
   targetAddress: string;
   chain?: string;
   depth?: number;
   baseSeed?: number;
+  count?: number;
 }): GraphPossibility[] {
   const cleanTarget = params.targetAddress.trim();
   const chain = normalizeChainName(params.chain || "ethereum");
   const depth = Math.max(1, Math.min(5, params.depth ?? 4));
   const rootSeed = params.baseSeed !== undefined ? Math.abs(params.baseSeed) : computeDeterministicSeed(cleanTarget);
+  const desiredCount = Math.max(1, Math.min(12, params.count ?? 12));
 
   const presets: Array<{
     id: string;
@@ -3842,16 +3912,16 @@ export function generateGraphPossibilities(params: {
   }> = [
     {
       id: "adaptive-classic",
-      title: "Adaptive Constellation",
-      subtitle: "Balanced multi-cluster counterparty topology",
+      title: "Asymmetric Cluster Web",
+      subtitle: "Organic multi-pocket counterparty constellation",
       motif: "adaptive",
       combination: "",
       seedOffset: 0,
     },
     {
       id: "peel-cascade",
-      title: "3-Spine Peel Cascade",
-      subtitle: "Parallel serpentine peeling chains + cold stashes",
+      title: "3-River Peel Cascade",
+      subtitle: "Parallel serpentine peeling lanes + cold stashes",
       scenarioId: "split_peel_ring",
       motif: "peel_cascade",
       combination: "nested_mixer+split_peel_ring",
@@ -3859,8 +3929,8 @@ export function generateGraphPossibilities(params: {
     },
     {
       id: "drainer-mixer-fusion",
-      title: "Drainer + Tornado Fusion",
-      subtitle: "Victim sweep starburst funneled into privacy pool",
+      title: "Bow-Tie Drainer Starburst",
+      subtitle: "Victim fan-in pinched through collector into mules",
       scenarioId: "drainer",
       motif: "starburst_drainer",
       combination: "drainer+tornado_cash",
@@ -3868,8 +3938,8 @@ export function generateGraphPossibilities(params: {
     },
     {
       id: "bridge-multiverse",
-      title: "Bridge Multiverse Topology",
-      subtitle: "6-chain cross-bridge settlement corridors",
+      title: "6-Island Bridge Archipelago",
+      subtitle: "Separated L2 chains linked via bridge corridors",
       scenarioId: "lazarus",
       motif: "bridge_multiverse",
       combination: "lazarus+stargate+layerzero",
@@ -3877,8 +3947,8 @@ export function generateGraphPossibilities(params: {
     },
     {
       id: "mixer-mesh",
-      title: "Nested Mixer Mesh",
-      subtitle: "Interconnected zk-SNARK rings & OTC off-ramps",
+      title: "Binary Star Mixer Mesh",
+      subtitle: "Twin high-density zk-SNARK orbs + darknet exit",
       scenarioId: "tornado_cash",
       motif: "mixer_mesh",
       combination: "tornado_cash+darknet+offshore_cex",
@@ -3886,16 +3956,70 @@ export function generateGraphPossibilities(params: {
     },
     {
       id: "sybil-wash-mesh",
-      title: "Sybil & Flash Wash Rings",
-      subtitle: "Coordinated bot swarm + circular DEX liquidity loops",
+      title: "Nested Polygon Wash Rings",
+      subtitle: "Satellite geometric loops + shared gas faucets",
       scenarioId: "flash_loan",
       motif: "sybil_ring_mesh",
       combination: "flash_loan+wash_trading+sybil",
       seedOffset: 5073,
     },
+    {
+      id: "orbital-helix",
+      title: "3-Arm Spiral Galaxy Helix",
+      subtitle: "Logarithmic spiral arms across ransom & bridge hops",
+      scenarioId: "ransomware",
+      motif: "orbital_helix",
+      combination: "ransomware+stargate+split_peel_ring",
+      seedOffset: 6113,
+    },
+    {
+      id: "hierarchical-pyramid",
+      title: "Tiered Pyramid Cascade",
+      subtitle: "Top-down OTC syndicate distribution funnel",
+      scenarioId: "pig_butchering",
+      motif: "hierarchical_pyramid",
+      combination: "pig_butchering+otc_brokerage+offshore_cex",
+      seedOffset: 7187,
+    },
+    {
+      id: "triangular-lattice",
+      title: "Honeycomb DeFi Lattice",
+      subtitle: "Isometric triangulated collateral & MEV mesh",
+      scenarioId: "infinite_mint",
+      motif: "triangular_lattice",
+      combination: "infinite_mint+flash_loan+wash_trading",
+      seedOffset: 8231,
+    },
+    {
+      id: "bipartite-corridor",
+      title: "Dual-Wall Harp Corridor",
+      subtitle: "Left ingress wall cross-wired into right exit vaults",
+      scenarioId: "sanctioned_entity",
+      motif: "bipartite_corridor",
+      combination: "sanctioned_entity+otc_brokerage",
+      seedOffset: 9311,
+    },
+    {
+      id: "dust-casino-helix",
+      title: "Casino + Dusting Vortex",
+      subtitle: "Poisoned dust inflows swirling into wagering pools",
+      scenarioId: "casino",
+      motif: "orbital_helix",
+      combination: "casino+dusting_attack+sybil",
+      seedOffset: 10427,
+    },
+    {
+      id: "institutional-bridge-lattice",
+      title: "Custody + L2 Clearing Grid",
+      subtitle: "Multi-sig vault network spanning DeFi & Aave rails",
+      scenarioId: "aave_lending",
+      motif: "triangular_lattice",
+      combination: "corporate_multisig+aave_lending+market_maker",
+      seedOffset: 11503,
+    },
   ];
 
-  return presets.map(preset => {
+  return presets.slice(0, desiredCount).map(preset => {
     const pSeed = (rootSeed + preset.seedOffset) % 900000 + 100000;
     const c = generateSyntheticCase({
       targetAddress: cleanTarget,

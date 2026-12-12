@@ -33,7 +33,11 @@ export async function GET(req: NextRequest) {
     const cleanInput = address.trim();
 
     // Multi-graph possibilities studio endpoint
-    if (possibilitiesParam === "1" || possibilitiesParam === "true") {
+    if (possibilitiesParam && possibilitiesParam !== "0" && possibilitiesParam !== "false") {
+      const requestedCount =
+        possibilitiesParam === "1" || possibilitiesParam === "true"
+          ? 12
+          : Math.min(12, Math.max(1, parseInt(possibilitiesParam, 10) || 12));
       const baseSeed = seedParam && !isNaN(parseInt(seedParam, 10))
         ? parseInt(seedParam, 10)
         : computeDeterministicSeed(cleanInput);
@@ -42,6 +46,7 @@ export async function GET(req: NextRequest) {
         chain: chainParam,
         depth,
         baseSeed,
+        count: requestedCount,
       });
       return NextResponse.json({
         success: true,
