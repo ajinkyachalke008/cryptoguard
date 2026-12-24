@@ -4,17 +4,12 @@ import { ChainId, ChainConfig, RiskLevel, RiskThreshold } from './hub.types';
 export const HUB_ROUTES = {
   ROOT:       "/hub",
   MARKET:     "/hub/market",
-  WALLET:     "/hub/wallet",
   DEFI:       "/hub/defi",
   DEX:        "/hub/dex",
-  AML:        "/hub/aml",
   OSINT:      "/hub/osint",
-  SENTIMENT:  "/hub/sentiment",
-  PULSE:      "/hub/pulse",
   API_HEALTH: "/hub/api-health",
   RESOURCES:  "/hub/resources",
   CHAIN:      "/hub/chain",
-  INVESTIGATOR: "/hub/investigator",
 } as const;
 
 export const SUPPORTED_CHAINS: Record<ChainId, ChainConfig> = {

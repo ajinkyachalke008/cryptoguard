@@ -128,15 +128,29 @@ export const HUB_RESOURCES: Record<string, HubResource> = {
   F8_HEALTH: {
     featureId: 'F8',
     title: 'API Health Panel',
-    description: 'Operational status of all 25 backends.',
+    description: 'Live operational probing of active Hub public endpoints & RPCs.',
     details: [
       'Endpoint Uptime (UP/DOWN/DEGRADED)',
       'Request Latency (ms)',
       'HTTP Status Code Monitoring',
-      'System-wide Reliability Score'
+      'Live Reachability Summary'
     ],
     resources: [
-      { name: 'CryptoGuard Ping Service', url: '#', purpose: 'Custom uptime checks' }
+      { name: 'CryptoGuard Ping Service', url: '/hub/api-health', purpose: 'Parallel uptime checks' }
+    ]
+  },
+  MEMPOOL_FEED: {
+    featureId: 'F0',
+    title: 'Live Bitcoin Mempool AML Feed',
+    description: 'Real-time unconfirmed Bitcoin mempool surveillance enriched with UTXO structure heuristics.',
+    details: [
+      'Live mempool transaction stream (20s interval)',
+      'Per-transaction UTXO enrichment (inputs & outputs)',
+      'Structural AML flags: Peeling Chain, Fan-Out Mixing, Consolidation, CoinJoin',
+      'Live fee-rate (sat/vB) & USD valuation'
+    ],
+    resources: [
+      { name: 'Mempool.space API', url: 'https://mempool.space', purpose: 'Live unconfirmed transactions & UTXO details' }
     ]
   }
 };

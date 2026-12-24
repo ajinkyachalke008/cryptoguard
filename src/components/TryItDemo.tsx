@@ -233,7 +233,7 @@ export function TryItDemo() {
             {/* CTA */}
             <div className="flex gap-3">
               <Button
-                onClick={() => router.push(`/scanner?address=${result.address}`)}
+                onClick={() => router.push(`/wallet-scan?address=${result.address}`)}
                 className="flex-1 rounded-xl bg-yellow-500 text-black font-semibold hover:bg-yellow-400 shadow-[0_0_20px_#ffd70066]"
               >
                 Full Analysis

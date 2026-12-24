@@ -47,11 +47,11 @@ export default function TransactionFeed() {
     try {
       const d = typeof date === "number" ? new Date(date) : (date instanceof Date ? date : new Date())
       if (!d || isNaN(d.getTime())) return "12:00:00"
-      return d.toLocaleTimeString('en-US', { 
-        hour: '2-digit', 
-        minute: '2-digit', 
+      return d.toLocaleTimeString('en-US', {
+        hour: '2-digit',
+        minute: '2-digit',
         second: '2-digit',
-        hour12: false 
+        hour12: false
       })
     } catch {
       return "12:00:00"
@@ -63,11 +63,11 @@ export default function TransactionFeed() {
       const timeToUse = typeof timestamp === "number" && !isNaN(timestamp) ? timestamp : (Date.now() - index * 2000)
       const d = new Date(timeToUse)
       if (isNaN(d.getTime())) return "12:00:00"
-      return d.toLocaleTimeString('en-US', { 
-        hour: '2-digit', 
-        minute: '2-digit', 
+      return d.toLocaleTimeString('en-US', {
+        hour: '2-digit',
+        minute: '2-digit',
         second: '2-digit',
-        hour12: false 
+        hour12: false
       })
     } catch {
       return "12:00:00"
@@ -80,7 +80,7 @@ export default function TransactionFeed() {
   }, [txs, filter])
 
   return (
-    <div 
+    <div
       className="rounded-xl border border-yellow-500/40 bg-black/60 p-3 sm:p-4 backdrop-blur-sm shadow-[0_0_30px_#ffd70033] relative overflow-hidden"
       onMouseEnter={() => setIsAutoScrolling(false)}
       onMouseLeave={() => setIsAutoScrolling(true)}
@@ -114,7 +114,7 @@ export default function TransactionFeed() {
       </div>
 
       {/* Feed List - Original compact scrollable size with auto-scroll */}
-      <div 
+      <div
         ref={scrollRef}
         className="max-h-64 sm:max-h-72 overflow-y-auto space-y-2 pr-1 custom-scrollbar scroll-smooth"
       >
@@ -168,7 +168,7 @@ export default function TransactionFeed() {
                   Graph
                 </button>
                 <button
-                  onClick={() => router.push(`/scanner?address=${t.id}`)}
+                  onClick={() => router.push(`/wallet-scan?address=${t.id}`)}
                   className="px-2.5 py-1 rounded-lg bg-blue-500 hover:bg-blue-400 text-black text-xs font-black shadow-[0_0_10px_#38bdf844] flex items-center gap-1"
                 >
                   <Search className="size-3" />
@@ -193,4 +193,4 @@ export default function TransactionFeed() {
     </div>
   )
 }
-
+

@@ -21,19 +21,14 @@ const MarketPulse: React.FC = () => {
         catch (e) { return [{ value: '50', value_classification: 'Neutral' }]; }
       };
 
-      const [global, fg] = await Promise.all([
+      const [globalRes, fg] = await Promise.all([
         getGlobalSafely(),
         getFgSafely()
       ]);
       
-      // Fallback for global data if null
-      setPulse(global || {
-        total_market_cap: { usd: 3100000000000 },
-        total_volume: { usd: 85000000000 },
-        market_cap_percentage: { btc: 52.4 },
-        market_cap_change_percentage_24h_usd: 1.2
-      });
-      setFearGreed(fg[0]);
+      const globalData = globalRes?.data ?? globalRes ?? null;
+      setPulse(globalData);
+      setFearGreed(fg?.[0] ?? null);
     } catch (error) {
       console.error('Market pulse fetch failed:', error);
     }
@@ -45,10 +40,14 @@ const MarketPulse: React.FC = () => {
     return () => clearInterval(interval);
   }, []);
 
-  if (!pulse) return <div className="h-20 animate-pulse bg-gold/5 rounded-xl border border-gold/10" />;
+  if (!fearGreed && !pulse) return <div className="h-20 animate-pulse bg-gold/5 rounded-xl border border-gold/10" />;
 
-  const fgValue = parseInt(fearGreed?.value || '50');
+  const fgValue = parseInt(fearGreed?.value || '50', 10);
   const fgColor = fgValue > 75 ? 'text-green-400' : fgValue > 55 ? 'text-green-500' : fgValue > 45 ? 'text-gold' : fgValue > 25 ? 'text-orange-500' : 'text-red-500';
+  const mktCap = pulse?.total_market_cap?.usd;
+  const vol24h = pulse?.total_volume?.usd;
+  const btcDom = pulse?.market_cap_percentage?.btc;
+  const mktChange = pulse?.market_cap_change_percentage_24h_usd;
 
   return (
     <div className="grid grid-cols-2 md:grid-cols-4 gap-4 w-full">
@@ -59,11 +58,13 @@ const MarketPulse: React.FC = () => {
         </div>
         <div className="flex items-end justify-between">
           <div className="text-lg font-black text-white">
-            ${((pulse?.total_market_cap?.usd || 3.1e12) / 1e12).toFixed(2)}T
+            {typeof mktCap === 'number' ? `$${(mktCap / 1e12).toFixed(2)}T` : '—'}
           </div>
-          <div className={`text-[10px] font-bold ${(pulse?.market_cap_change_percentage_24h_usd || 0) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-            {(pulse?.market_cap_change_percentage_24h_usd || 0).toFixed(1)}%
-          </div>
+          {typeof mktChange === 'number' && (
+            <div className={`text-[10px] font-bold ${mktChange >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+              {mktChange.toFixed(1)}%
+            </div>
+          )}
         </div>
       </div>
 
@@ -73,7 +74,7 @@ const MarketPulse: React.FC = () => {
           <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">24h Vol Total</span>
         </div>
         <div className="text-lg font-black text-white">
-          ${((pulse?.total_volume?.usd || 85e9) / 1e9).toFixed(1)}B
+          {typeof vol24h === 'number' ? `$${(vol24h / 1e9).toFixed(1)}B` : '—'}
         </div>
       </div>
 
@@ -83,7 +84,7 @@ const MarketPulse: React.FC = () => {
           <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">BTC Dominance</span>
         </div>
         <div className="text-lg font-black text-white">
-          {(pulse?.market_cap_percentage?.btc || 52.4).toFixed(1)}%
+          {typeof btcDom === 'number' ? `${btcDom.toFixed(1)}%` : '—'}
         </div>
       </div>
 

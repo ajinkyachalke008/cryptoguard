@@ -63,3 +63,26 @@ export interface ReportConfig {
   includeAppendix: boolean;
   watermark: boolean;
 }
+
+export interface IntelligenceDossier {
+  entity: {
+    address: string;
+    type: 'WALLET' | 'CONTRACT' | 'TXID' | 'UNKNOWN';
+    chain: string;
+    tags: string[];
+    isDeterministic?: boolean;
+  };
+  financials: {
+    netWorth: number;
+    assets: any[];
+    history: any[];
+  };
+  security: {
+    riskScore: number;
+    riskLevel: string;
+    isSanctioned: boolean;
+    maliciousFlags: string[];
+    riskAnalysis: any;
+  };
+  narrative?: any;
+}

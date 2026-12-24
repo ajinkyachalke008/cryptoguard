@@ -8,34 +8,40 @@ export class SceneManager {
   public renderer: THREE.WebGLRenderer;
   public controls: OrbitControls;
   private frameId: number | null = null;
+  private resizeObserver: ResizeObserver | null = null;
+  private boundResize: () => void;
 
   constructor(container: HTMLElement, options: any = {}) {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(options.background || '#050510');
 
-    this.camera = new THREE.PerspectiveCamera(
-      options.fov || 60,
-      container.clientWidth / container.clientHeight,
-      0.1,
-      2000
-    );
+    const w = Math.max(container.clientWidth, 300);
+    const h = Math.max(container.clientHeight, 300);
+
+    this.camera = new THREE.PerspectiveCamera(options.fov || 60, w / h, 0.1, 2000);
     this.camera.position.set(0, 0, options.distance || 150);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    this.renderer.setPixelRatio(window.devicePixelRatio);
-    this.renderer.setSize(container.clientWidth, container.clientHeight);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(w, h);
     container.appendChild(this.renderer.domElement);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
 
-    window.addEventListener('resize', this.onWindowResize.bind(this));
+    this.boundResize = this.onWindowResize.bind(this);
+    window.addEventListener('resize', this.boundResize);
+
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.onWindowResize());
+      this.resizeObserver.observe(container);
+    }
   }
 
   private onWindowResize() {
     const container = this.renderer.domElement.parentElement;
-    if (!container) return;
+    if (!container || container.clientWidth === 0 || container.clientHeight === 0) return;
     this.camera.aspect = container.clientWidth / container.clientHeight;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(container.clientWidth, container.clientHeight);
@@ -53,7 +59,10 @@ export class SceneManager {
 
   public stop() {
     if (this.frameId) cancelAnimationFrame(this.frameId);
-    window.removeEventListener('resize', this.onWindowResize);
+    window.removeEventListener('resize', this.boundResize);
+    if (this.resizeObserver) this.resizeObserver.disconnect();
+    this.controls.dispose();
     this.renderer.dispose();
+    this.renderer.domElement.remove();
   }
 }

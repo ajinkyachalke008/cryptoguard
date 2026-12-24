@@ -1,6 +1,6 @@
 // src/hub/reports/engine/ReportDataCompiler.ts
 import { WalletReportData, Classification, RiskFlag } from '../reports.types';
-import { IntelligenceDossier } from '../../services/investigation.service';
+import { IntelligenceDossier } from '../reports.types';
 import { DataLineageTracker } from './DataLineageTracker';
 import { ReportIdGenerator } from './ReportIdGenerator';
 
@@ -27,8 +27,8 @@ export const ReportDataCompiler = {
       riskFlags.push({
         type: 'HIGH VELOCITY ACTIVITY',
         severity: 'HIGH',
-        detail: 'Sudden spike in transaction volume and capital flow detected in last 24h.',
-        source: 'ARIA_BEHAVIORAL_ENGINE'
+        detail: 'Elevated transaction risk or anomalous liquidity signal detected.',
+        source: 'CRYPTOGUARD_RISK_ENGINE'
       });
     }
 
@@ -40,7 +40,6 @@ export const ReportDataCompiler = {
       operatorName,
       address: dossier.entity.address,
       network: dossier.entity.chain,
-      ensName: dossier.entity.address === '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045' ? 'vitalik.eth' : undefined,
       entityType: dossier.entity.type,
       riskScore: dossier.security.riskScore,
       riskLevel: dossier.security.riskLevel,

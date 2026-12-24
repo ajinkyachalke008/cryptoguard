@@ -4,7 +4,7 @@ import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Mic, Sparkles, Sun, Moon, Menu, X, LogOut, User, Globe } from "lucide-react"
 import { useTheme } from "next-themes"
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { useRouter, usePathname } from "next/navigation"
 import { RegistrationModal } from "./RegistrationModal"
 import { VoiceAIModal } from "./VoiceAIModal"
@@ -55,26 +55,14 @@ const mainNavItems = [
 
 const scannerItems = [
   { href: "/wallet-scan", label: "Wallet Scanner", icon: Wallet, description: "Multi-chain wallet risk analysis" },
-  { href: "/scanner", label: "Quick Scan", icon: Search, description: "Fast wallet lookup" },
-  { href: "/protocol-risk", label: "Protocol/Token", icon: FileCode, description: "DeFi protocol risk scoring" },
-  { href: "/nft-risk", label: "NFT Collection", icon: Image, description: "Wash trading & fake volume" },
-  { href: "/marketplace-risk", label: "Marketplace", icon: Store, description: "Marketplace risk assessment" },
-  { href: "/contract-explainer", label: "Contract Explainer", icon: FileCode, description: "AI-powered contract analysis" },
   { href: "/wallet-intelligence", label: "Wallet Intelligence", icon: Fingerprint, description: "Attribution & Geo-Behavior" },
 ]
 
 const forensicsItems = [
   { href: "/graph", label: "Graph Explorer", icon: Network, description: "Interactive 2.5D transaction clustering" },
-  { href: "/pattern-matching", label: "Pattern Matching", icon: Search, description: "Mixers, peel chains & fraud topologies" },
-  { href: "/behavior-heatmap", label: "Behavior Heatmap", icon: Activity, description: "Temporal frequency & velocity matrix" },
-  { href: "/trust-timeline", label: "Trust Timeline", icon: Activity, description: "Historical trust scores & risk shifts" },
-  { href: "/delta-engine", label: "Delta Engine", icon: Activity, description: "Fast anomaly & state differential tracking" },
   { href: "/watchlist", label: "Watchlist", icon: Eye, description: "Continuous target monitoring & address tracking" },
   { href: "/alerts", label: "Alerts Center", icon: Bell, description: "Real-time threat notifications & rules" },
   { href: "/reports", label: "Compliance Reports", icon: Download, description: "Executive PDF & CSV forensic dossiers" },
-  { href: "/transaction-center", label: "Transaction Center", icon: Activity, description: "Cross-chain transaction ledger analysis" },
-  { href: "/social-hype", label: "Social Detector", icon: MessageSquare, description: "Pump & dump sentiment tracking" },
-  { href: "/hub/ultra", label: "ULTRA_HUB", icon: Zap, description: "High-throughput intelligence grid" },
 ]
 
 const toolItems = forensicsItems
@@ -86,8 +74,13 @@ const toolItems = forensicsItems
     const [askOpen, setAskOpen] = useState(false)
     const [voiceOpen, setVoiceOpen] = useState(false)
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+    const [mounted, setMounted] = useState(false)
     const router = useRouter()
     const pathname = usePathname()
+
+    useEffect(() => {
+      setMounted(true)
+    }, [])
 
   const isPathActive = (href: string) => pathname === href
   const isScannerActive = scannerItems.some(item => pathname === item.href)
@@ -116,7 +109,7 @@ const toolItems = forensicsItems
         </div>
       </div>
 
-      <div className="mx-auto max-w-7xl px-4 py-3 flex items-center justify-between">
+      <div className="mx-auto max-w-7xl px-4 h-14 flex items-center justify-between">
         {/* Logo */}
         <div 
           className="flex items-center gap-3 text-gold font-black italic uppercase tracking-tighter cursor-pointer group"
@@ -274,15 +267,6 @@ const toolItems = forensicsItems
           {/* Actions */}
           <div className="flex items-center gap-2">
             <Button
-              variant="outline"
-              size="sm"
-              className="hidden sm:flex border-yellow-500/50 text-yellow-300 hover:text-yellow-200 hover:border-yellow-400 shadow-[0_0_20px_#ffd70033] font-semibold"
-              onClick={() => router.push("/ask-ai")}
-            >
-              <MessageSquare className="size-4 mr-2" /> Ask AI
-            </Button>
-
-            <Button
               variant="ghost"
               size="sm"
               onClick={() => setVoiceOpen(true)}
@@ -361,7 +345,7 @@ const toolItems = forensicsItems
             className="text-yellow-300 hover:text-yellow-200"
             aria-label="Toggle theme"
           >
-            {theme === "dark" ? <Sun className="size-5" /> : <Moon className="size-5" />}
+            {mounted && theme === "dark" ? <Sun className="size-5" /> : <Moon className="size-5" />}
           </Button>
 
           {/* Mobile Menu Button */}
@@ -457,18 +441,6 @@ const toolItems = forensicsItems
             </div>
 
             <div className="pt-2 flex flex-col gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                className="w-full border-yellow-500/50 text-yellow-300"
-                onClick={() => {
-                  router.push("/ask-ai")
-                  setMobileMenuOpen(false)
-                }}
-              >
-                <MessageSquare className="size-4 mr-2" /> Ask AI
-              </Button>
-              
               {isAuthenticated ? (
                 <>
                   <Button

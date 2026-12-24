@@ -607,15 +607,6 @@ export default function WalletIntelligencePage() {
                         ))}
                       </div>
                       
-                      <Button 
-                        variant="outline" 
-                        className="w-full border-indigo-500/30 text-indigo-400 hover:bg-indigo-500/10"
-                        onClick={() => router.push("/trust-timeline")}
-                      >
-                        View Trust Timeline Integration
-                        <ArrowRight className="w-4 h-4 ml-2" />
-                      </Button>
-                      
                       <p className="text-[10px] text-gray-600 leading-relaxed">
                         CryptoGuard provides probabilistic behavioral analysis based on publicly observable blockchain activity. 
                         It does not identify real-world individuals, exact locations, or IP addresses.

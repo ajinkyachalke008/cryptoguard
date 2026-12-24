@@ -1,24 +1,75 @@
 import React, { useState } from 'react';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  Cell,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+} from 'recharts';
 import { HubCard } from '../../shared/HubCard';
 import { HubBadge } from '../../shared/HubBadge';
-import { 
-  Terminal, 
-  ExternalLink, 
-  CheckCircle2, 
-  Key, 
-  AlertCircle, 
-  Search, 
-  Copy, 
+import {
+  HubChartFrame,
+  HubTooltip,
+  HUB_AXIS_STYLE,
+  HUB_CHART_COLORS,
+} from '../../shared/HubCharts';
+import {
+  ExternalLink,
+  CheckCircle2,
+  Key,
+  Search,
+  Copy,
+  Check,
   ChevronRight,
   Database,
   Shield,
-  Zap
+  Zap,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+
+const API_DATA = [
+  { id: 1, name: "DeFiLlama", level: 1, bestFor: "TVL, protocol data", url: "api.llama.fi", snippet: "const res = await fetch('https://api.llama.fi/protocols');" },
+  { id: 2, name: "GeckoTerminal", level: 1, bestFor: "DEX pool data", url: "api.geckoterminal.com", snippet: "fetch('https://api.geckoterminal.com/api/v2/networks/eth/pools')" },
+  { id: 3, name: "DexScreener", level: 1, bestFor: "Real-time DEX pairs", url: "api.dexscreener.com", snippet: "fetch('https://api.dexscreener.com/latest/dex/search?q=PEPE')" },
+  { id: 4, name: "Blockstream", level: 1, bestFor: "Bitcoin transactions", url: "blockstream.info/api", snippet: "fetch('https://blockstream.info/api/address/{addr}')" },
+  { id: 5, name: "The Graph", level: 1, bestFor: "Protocol data (GraphQL)", url: "api.thegraph.com", snippet: "fetch(GRAPH_URL, { method: 'POST', body: JSON.stringify({ query }) })" },
+  { id: 6, name: "Paraswap", level: 1, bestFor: "DEX price routing", url: "apiv5.paraswap.io", snippet: "fetch('https://apiv5.paraswap.io/prices?srcToken=...')" },
+  { id: 7, name: "OFAC SDN List", level: 1, bestFor: "Sanctions screening", url: "treasury.gov/ofac", snippet: "fetch('https://www.treasury.gov/ofac/downloads/sdn.xml')" },
+  { id: 8, name: "WalletExplorer", level: 1, bestFor: "BTC clustering OSINT", url: "walletexplorer.com", snippet: "fetch('https://www.walletexplorer.com/api/1/address?address={addr}')" },
+  { id: 9, name: "ENS (The Graph)", level: 1, bestFor: ".eth resolution", url: "api.thegraph.com", snippet: "query { domains(where: { name: 'vitalik.eth' }) { id } }" },
+  { id: 10, name: "Etherscan Family", level: 2, bestFor: "Chain transactions", url: "api.etherscan.io", snippet: "fetch(`${BASE_URL}?module=account&action=txlist&apikey=${KEY}`)" },
+  { id: 11, name: "CoinGecko", level: 2, bestFor: "Token prices & market", url: "api.coingecko.com", snippet: "fetch(URL, { headers: { 'x-cg-demo-api-key': KEY } })" },
+  { id: 12, name: "Moralis", level: 2, bestFor: "Multi-chain NFT/tokens", url: "moralis.io", snippet: "fetch(URL, { headers: { 'X-API-Key': KEY } })" },
+  { id: 13, name: "Alchemy", level: 2, bestFor: "EVM RPC & NFT API", url: "alchemy.com", snippet: "fetch(BASE, { method: 'POST', body: JSON.stringify({ method: 'eth_getBalance' }) })" },
+  { id: 14, name: "Ankr Public RPC", level: 2, bestFor: "Multi-chain RPC", url: "rpc.ankr.com", snippet: "fetch('https://rpc.ankr.com/eth', { method: 'POST', ... })" },
+  { id: 15, name: "CoinMarketCap", level: 2, bestFor: "Token listings", url: "coinmarketcap.com", snippet: "fetch(URL, { headers: { 'X-CMC_PRO_API_KEY': KEY } })" },
+  { id: 16, name: "CryptoCompare", level: 2, bestFor: "OHLCV data", url: "cryptocompare.com", snippet: "fetch(`${URL}/histoday?fsym=BTC&tsym=USD&api_key=${KEY}`)" },
+  { id: 17, name: "Binance API", level: 2, bestFor: "Real-time prices", url: "api.binance.com", snippet: "fetch('https://api.binance.com/api/v3/ticker/price')" },
+  { id: 18, name: "Messari", level: 2, bestFor: "Asset metrics", url: "data.messari.io", snippet: "fetch(URL, { headers: { 'x-messari-api-key': KEY } })" },
+  { id: 19, name: "BlockCypher", level: 2, bestFor: "BTC/LTC/DOGE", url: "blockcypher.com", snippet: "fetch(`${URL}/btc/main/addrs/{addr}?token=${KEY}`)" },
+  { id: 20, name: "NOWNodes", level: 2, bestFor: "Privacy coins + 50 chains", url: "nownodes.io", snippet: "fetch(URL, { headers: { 'api-key': KEY } })" },
+  { id: 21, name: "AMLBot", level: 3, bestFor: "AML risk scoring", url: "amlbot.com", snippet: "fetch('https://amlbot.com/api', { method: 'POST', body: JSON.stringify({ api_key }) })" },
+  { id: 22, name: "Santiment", level: 3, bestFor: "Social signals", url: "santiment.net", snippet: "fetch(GQL_URL, { headers: { 'Authorization': `Apikey ${KEY}` } })" },
+  { id: 23, name: "Transpose", level: 3, bestFor: "SQL over blockchain", url: "transpose.io", snippet: "fetch(SQL_URL, { headers: { 'X-API-KEY': KEY }, body: { sql } })" },
+  { id: 24, name: "LunarCrush", level: 3, bestFor: "Social intelligence", url: "lunarcrush.com", snippet: "fetch(URL, { headers: { 'Authorization': `Bearer ${TOKEN}` } })" },
+  { id: 25, name: "Tenderly", level: 3, bestFor: "TX simulation", url: "tenderly.co", snippet: "fetch(URL, { headers: { 'X-Access-Key': KEY }, body: { network_id: '1' } })" },
+];
 
 const ResourceGuide: React.FC = () => {
   const [activeLevel, setActiveLevel] = useState<number | null>(null);
   const [search, setSearch] = useState('');
+  const [selectedApiId, setSelectedApiId] = useState<number>(1);
+  const [copiedTarget, setCopiedTarget] = useState<'snippet' | 'env' | null>(null);
+
+  const copyText = (text: string, target: 'snippet' | 'env') => {
+    navigator.clipboard?.writeText(text);
+    setCopiedTarget(target);
+    setTimeout(() => setCopiedTarget(null), 1500);
+  };
 
   const levels = [
     {
@@ -27,7 +78,7 @@ const ResourceGuide: React.FC = () => {
       subtitle: "No Key, No Signup",
       color: "text-green-400",
       description: "Require absolutely no registration. Simply make HTTP requests and get data back.",
-      count: 9
+      count: API_DATA.filter((a) => a.level === 1).length,
     },
     {
       level: 2,
@@ -35,7 +86,7 @@ const ResourceGuide: React.FC = () => {
       subtitle: "Free Key in < 5 min",
       color: "text-gold",
       description: "Generous free tiers. Email + password signup with API keys available immediately.",
-      count: 11
+      count: API_DATA.filter((a) => a.level === 2).length,
     },
     {
       level: 3,
@@ -43,37 +94,11 @@ const ResourceGuide: React.FC = () => {
       subtitle: "Approval May Be Required",
       color: "text-red-400",
       description: "Essential for institutional AML and specialized intelligence. May require approval.",
-      count: 5
+      count: API_DATA.filter((a) => a.level === 3).length,
     }
   ];
 
-  const apiData = [
-    { id: 1, name: "DeFiLlama", level: 1, bestFor: "TVL, protocol data", url: "api.llama.fi", snippet: "const res = await fetch('https://api.llama.fi/protocols');" },
-    { id: 2, name: "GeckoTerminal", level: 1, bestFor: "DEX pool data", url: "api.geckoterminal.com", snippet: "fetch('https://api.geckoterminal.com/api/v2/networks/eth/pools')" },
-    { id: 3, name: "DexScreener", level: 1, bestFor: "Real-time DEX pairs", url: "api.dexscreener.com", snippet: "fetch('https://api.dexscreener.com/latest/dex/search?q=PEPE')" },
-    { id: 4, name: "Blockstream", level: 1, bestFor: "Bitcoin transactions", url: "blockstream.info/api", snippet: "fetch('https://blockstream.info/api/address/{addr}')" },
-    { id: 5, name: "The Graph", level: 1, bestFor: "Protocol data (GraphQL)", url: "api.thegraph.com", snippet: "fetch(GRAPH_URL, { method: 'POST', body: JSON.stringify({ query }) })" },
-    { id: 6, name: "Paraswap", level: 1, bestFor: "DEX price routing", url: "apiv5.paraswap.io", snippet: "fetch('https://apiv5.paraswap.io/prices?srcToken=...')" },
-    { id: 7, name: "OFAC SDN List", level: 1, bestFor: "Sanctions screening", url: "treasury.gov/ofac", snippet: "fetch('https://www.treasury.gov/ofac/downloads/sdn.xml')" },
-    { id: 8, name: "WalletExplorer", level: 1, bestFor: "BTC clustering OSINT", url: "walletexplorer.com", snippet: "fetch('https://www.walletexplorer.com/api/1/address?address={addr}')" },
-    { id: 9, name: "ENS (The Graph)", level: 1, bestFor: ".eth resolution", url: "api.thegraph.com", snippet: "query { domains(where: { name: 'vitalik.eth' }) { id } }" },
-    { id: 10, name: "Etherscan Family", level: 2, bestFor: "Chain transactions", url: "api.etherscan.io", snippet: "fetch(`${BASE_URL}?module=account&action=txlist&apikey=${KEY}`)" },
-    { id: 11, name: "CoinGecko", level: 2, bestFor: "Token prices & market", url: "api.coingecko.com", snippet: "fetch(URL, { headers: { 'x-cg-demo-api-key': KEY } })" },
-    { id: 12, name: "Moralis", level: 2, bestFor: "Multi-chain NFT/tokens", url: "moralis.io", snippet: "fetch(URL, { headers: { 'X-API-Key': KEY } })" },
-    { id: 13, name: "Alchemy", level: 2, bestFor: "EVM RPC & NFT API", url: "alchemy.com", snippet: "fetch(BASE, { method: 'POST', body: JSON.stringify({ method: 'eth_getBalance' }) })" },
-    { id: 14, name: "Ankr Public RPC", level: 2, bestFor: "Multi-chain RPC", url: "rpc.ankr.com", snippet: "fetch('https://rpc.ankr.com/eth', { method: 'POST', ... })" },
-    { id: 15, name: "CoinMarketCap", level: 2, bestFor: "Token listings", url: "coinmarketcap.com", snippet: "fetch(URL, { headers: { 'X-CMC_PRO_API_KEY': KEY } })" },
-    { id: 16, name: "CryptoCompare", level: 2, bestFor: "OHLCV data", url: "cryptocompare.com", snippet: "fetch(`${URL}/histoday?fsym=BTC&tsym=USD&api_key=${KEY}`)" },
-    { id: 17, name: "Binance API", level: 2, bestFor: "Real-time prices", url: "api.binance.com", snippet: "fetch('https://api.binance.com/api/v3/ticker/price')" },
-    { id: 18, name: "Messari", level: 2, bestFor: "Asset metrics", url: "data.messari.io", snippet: "fetch(URL, { headers: { 'x-messari-api-key': KEY } })" },
-    { id: 19, name: "BlockCypher", level: 2, bestFor: "BTC/LTC/DOGE", url: "blockcypher.com", snippet: "fetch(`${URL}/btc/main/addrs/{addr}?token=${KEY}`)" },
-    { id: 20, name: "NOWNodes", level: 2, bestFor: "Privacy coins + 50 chains", url: "nownodes.io", snippet: "fetch(URL, { headers: { 'api-key': KEY } })" },
-    { id: 21, name: "AMLBot", level: 3, bestFor: "AML risk scoring", url: "amlbot.com", snippet: "fetch('https://amlbot.com/api', { method: 'POST', body: JSON.stringify({ api_key }) })" },
-    { id: 22, name: "Santiment", level: 3, bestFor: "Social signals", url: "santiment.net", snippet: "fetch(GQL_URL, { headers: { 'Authorization': `Apikey ${KEY}` } })" },
-    { id: 23, name: "Transpose", level: 3, bestFor: "SQL over blockchain", url: "transpose.io", snippet: "fetch(SQL_URL, { headers: { 'X-API-KEY': KEY }, body: { sql } })" },
-    { id: 24, name: "LunarCrush", level: 3, bestFor: "Social intelligence", url: "lunarcrush.com", snippet: "fetch(URL, { headers: { 'Authorization': `Bearer ${TOKEN}` } })" },
-    { id: 25, name: "Tenderly", level: 3, bestFor: "TX simulation", url: "tenderly.co", snippet: "fetch(URL, { headers: { 'X-Access-Key': KEY }, body: { network_id: '1' } })" },
-  ];
+  const apiData = API_DATA;
 
   const filteredApis = apiData.filter(api => 
     (activeLevel === null || api.level === activeLevel) &&
@@ -132,6 +157,49 @@ TENDERLY_API_KEY=`;
         ))}
       </div>
 
+      {/* Interactive Friction Tier Distribution Chart */}
+      <HubChartFrame
+        title="API ACCESS FRICTION TIER DISTRIBUTION"
+        subtitle="Click any tier bar below to filter the integration cheatsheet"
+        height={180}
+      >
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart
+            data={levels.map((l) => ({ level: l.level, name: `L${l.level}: ${l.title}`, apis: l.count }))}
+            margin={{ top: 8, right: 16, left: -12, bottom: 0 }}
+          >
+            <CartesianGrid strokeDasharray="3 3" stroke={HUB_CHART_COLORS.grid} vertical={false} />
+            <XAxis dataKey="name" {...HUB_AXIS_STYLE} />
+            <YAxis {...HUB_AXIS_STYLE} allowDecimals={false} />
+            <Tooltip cursor={{ fill: 'rgba(255,215,0,0.05)' }} content={<HubTooltip formatValue={(v) => `${v} APIs`} />} />
+            <Bar
+              dataKey="apis"
+              name="Count"
+              radius={[6, 6, 0, 0]}
+              className="cursor-pointer"
+              onClick={(entry: any) => {
+                if (entry?.level) {
+                  setActiveLevel((prev) => (prev === entry.level ? null : entry.level));
+                }
+              }}
+            >
+              {levels.map((l) => (
+                <Cell
+                  key={l.level}
+                  fill={
+                    l.level === 1
+                      ? HUB_CHART_COLORS.emerald
+                      : l.level === 2
+                        ? HUB_CHART_COLORS.gold
+                        : HUB_CHART_COLORS.rose
+                  }
+                />
+              ))}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </HubChartFrame>
+
       {/* Master Table */}
       <HubCard title="Master Cheatsheet">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
@@ -175,7 +243,10 @@ TENDERLY_API_KEY=`;
                     initial={{ opacity: 0 }} 
                     animate={{ opacity: 1 }} 
                     exit={{ opacity: 0 }}
-                    className="border-t border-gold/5 hover:bg-gold/[0.02] transition-colors group"
+                    onClick={() => setSelectedApiId(api.id)}
+                    className={`border-t border-gold/5 hover:bg-gold/[0.04] transition-colors group cursor-pointer ${
+                      selectedApiId === api.id ? 'bg-gold/[0.06]' : ''
+                    }`}
                   >
                     <td className="p-4">
                       <div className="flex flex-col">
@@ -219,18 +290,31 @@ TENDERLY_API_KEY=`;
       {/* Code Snippets & Env */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         <HubCard title="Quick Integration Snippet">
-          <div className="bg-black/60 rounded-xl p-6 border border-gold/5 relative group">
-            <pre className="text-xs font-mono text-gray-300 overflow-x-auto custom-scrollbar">
-              <code>{filteredApis[0]?.snippet || "// Select an API from the table for snippets"}</code>
-            </pre>
-            <button className="absolute top-4 right-4 text-gold/20 hover:text-gold transition-all">
-              <Copy size={16} />
-            </button>
-          </div>
+          {(() => {
+            const activeApi = apiData.find((a) => a.id === selectedApiId) || filteredApis[0];
+            const snippetCode = activeApi?.snippet || '// Select an API from the table for snippets';
+            return (
+              <div className="bg-black/60 rounded-xl p-6 border border-gold/5 relative group">
+                <div className="text-[10px] font-black text-gold uppercase tracking-widest mb-2">
+                  {activeApi ? activeApi.name : 'Snippet'}
+                </div>
+                <pre className="text-xs font-mono text-gray-300 overflow-x-auto custom-scrollbar">
+                  <code>{snippetCode}</code>
+                </pre>
+                <button
+                  onClick={() => copyText(snippetCode, 'snippet')}
+                  className="absolute top-4 right-4 text-gold/40 hover:text-gold transition-all"
+                  title="Copy Snippet"
+                >
+                  {copiedTarget === 'snippet' ? <Check size={16} className="text-emerald-400" /> : <Copy size={16} />}
+                </button>
+              </div>
+            );
+          })()}
           <div className="p-4 mt-4 bg-green-500/5 border border-green-500/10 rounded-xl flex items-start space-x-3">
             <Zap className="size-4 text-green-500 mt-1" />
             <p className="text-[10px] text-gray-400">
-              <span className="font-bold text-green-400 uppercase">Pro-Tip:</span> Use our `hub.fetcher.ts` for automatic rate limiting and fallback management.
+              <span className="font-bold text-green-400 uppercase">Pro-Tip:</span> Click any row in the table above to inspect its endpoint snippet, or use `hub.fetcher.ts` for automatic retries and timeout protection.
             </p>
           </div>
         </HubCard>
@@ -241,10 +325,11 @@ TENDERLY_API_KEY=`;
               <code>{envTemplate}</code>
             </pre>
             <button 
-              onClick={() => navigator.clipboard.writeText(envTemplate)}
-              className="absolute top-4 right-4 text-gold/20 hover:text-gold transition-all"
+              onClick={() => copyText(envTemplate, 'env')}
+              className="absolute top-4 right-4 text-gold/40 hover:text-gold transition-all"
+              title="Copy .env template"
             >
-              <Copy size={16} />
+              {copiedTarget === 'env' ? <Check size={16} className="text-emerald-400" /> : <Copy size={16} />}
             </button>
           </div>
           <div className="mt-4 flex flex-wrap gap-2">

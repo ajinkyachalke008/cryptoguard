@@ -11,16 +11,8 @@ interface OSINTLayoutProps {
 
 export const OSINTLayout: React.FC<OSINTLayoutProps> = ({ children, activeTab, setActiveTab }) => {
   const osintTabs = [
-    { id: 'tracer', name: 'Tracer', icon: Map, desc: 'Flow Analysis' },
-    { id: 'profile', name: 'Profile', icon: Wallet, desc: 'Entity Intel' },
-    { id: 'darkweb', name: 'Dark Web', icon: Monitor, desc: 'Threat Signals' },
-    { id: 'audit', name: 'Audit', icon: Shield, desc: 'Security SCAN' },
-    { id: 'flows', name: 'Flows', icon: Activity, desc: 'Exch Intel' },
-    { id: 'money', name: 'Smart Money', icon: Zap, desc: 'Whale Tracking' },
-    { id: 'forensics', name: 'Forensics', icon: Search, desc: 'Lab Tools' },
-    { id: 'manipulation', name: 'Manipulation', icon: Filter, desc: 'Pump/Wash' },
-    { id: 'bridges', name: 'Bridges', icon: Layers, desc: 'Cross-Chain' },
-    { id: 'cases', name: 'Cases', icon: FileText, desc: 'Management' },
+    { id: 'tracer', name: 'Tracer', icon: Map, desc: 'BTC Flow Analysis' },
+    { id: 'audit', name: 'Audit', icon: Shield, desc: 'GoPlus Token Scan' },
   ];
 
   return (

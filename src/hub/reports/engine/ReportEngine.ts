@@ -76,7 +76,7 @@ export class CryptoGuardReportEngine {
     doc.text(classification, this.pageWidth - this.margin, 8, { align: 'right' });
     doc.setTextColor(...this.colors.muted);
     doc.setFontSize(7);
-    doc.text(`${reportId} | ORIGIN: ARIS_NODE_PRIME | ${new Date().toISOString()}`, this.margin, 15);
+    doc.text(`${reportId} | ORIGIN: CRYPTOGUARD_HUB | ${new Date().toISOString()}`, this.margin, 15);
     doc.setDrawColor(...this.colors.cyan);
     doc.setLineWidth(0.3);
     doc.line(0, 18, this.pageWidth, 18);

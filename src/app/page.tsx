@@ -18,7 +18,7 @@ import SecurityFeatures from "@/components/SecurityFeatures"
 import Footer from "@/components/Footer"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { Sparkles, Zap, Download, Monitor, Smartphone, Chrome, ArrowRight, Shield, CheckCircle2, Store, AlertTriangle, Network, TrendingUp, Fingerprint, Target, Globe, Wallet } from "lucide-react"
+import { Zap, Shield, CheckCircle2, Network, TrendingUp, Fingerprint, Globe, Wallet } from "lucide-react"
 import { LiveDemoModal } from "@/components/LiveDemoModal"
 import { TypeWriter } from "@/components/TypeWriter"
 import { FloatingStats } from "@/components/FloatingStats"
@@ -39,104 +39,9 @@ const GlobeDemo = dynamic(() => import("@/components/GlobeDemo"), {
 
 export default function Home() {
   const [demoOpen, setDemoOpen] = useState(false)
-  const [downloading, setDownloading] = useState<string | null>(null)
   const [heroAddress, setHeroAddress] = useState("")
   const [heroChain, setHeroChain] = useState("ethereum")
   const router = useRouter()
-
-  const handleDownload = async (platform: string, e: React.MouseEvent) => {
-    e.stopPropagation()
-    setDownloading(platform)
-    
-    await new Promise(resolve => setTimeout(resolve, 800))
-    
-    let downloadUrl = ""
-    let fileName = ""
-    
-    switch (platform) {
-      case "desktop":
-        fileName = "CryptoGuard-Setup-v2.5.0.exe"
-        downloadUrl = createDownloadFile(fileName)
-        break
-      case "mobile-ios":
-        window.open("https://apps.apple.com/app/cryptoguard", "_blank")
-        setDownloading(null)
-        return
-      case "mobile-android":
-        window.open("https://play.google.com/store/apps/details?id=com.cryptoguard", "_blank")
-        setDownloading(null)
-        return
-      case "extension":
-        window.open("https://chrome.google.com/webstore/detail/cryptoguard", "_blank")
-        setDownloading(null)
-        return
-    }
-    
-    const link = document.createElement('a')
-    link.href = downloadUrl
-    link.download = fileName
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-    
-    setTimeout(() => URL.revokeObjectURL(downloadUrl), 100)
-    setDownloading(null)
-  }
-
-  const createDownloadFile = (fileName: string) => {
-    const fileContent = `
-===========================================
-CryptoGuard Installation Package
-===========================================
-
-File: ${fileName}
-Downloaded: ${new Date().toLocaleString()}
-
-INSTALLATION INSTRUCTIONS:
---------------------------
-
-1. Extract this package to your preferred location
-2. Run the installer with administrator privileges
-3. Follow the on-screen setup wizard
-4. Launch CryptoGuard and sign in with your account
-
-SYSTEM REQUIREMENTS:
--------------------
-- Internet connection for initial setup
-- 4 GB RAM minimum (8 GB recommended)
-- 500 MB available disk space
-- Modern processor (2015 or newer)
-
-FEATURES INCLUDED:
------------------
-✓ Real-time wallet scanning
-✓ Multi-chain fraud detection
-✓ AI-powered risk analysis
-✓ Compliance reporting tools
-✓ API integration capabilities
-✓ Offline mode support
-
-GETTING STARTED:
----------------
-1. Create or sign in to your CryptoGuard account
-2. Generate your API key from the dashboard
-3. Configure your scan preferences
-4. Start monitoring crypto transactions
-
-SUPPORT:
---------
-Documentation: https://docs.cryptoguard.com
-Email: support@cryptoguard.com
-Community: https://community.cryptoguard.com
-
-===========================================
-© 2025 CryptoGuard. All rights reserved.
-===========================================
-    `.trim()
-    
-    const blob = new Blob([fileContent], { type: 'text/plain' })
-    return URL.createObjectURL(blob)
-  }
 
   return (
     <div className="relative min-h-screen bg-background text-foreground overflow-x-hidden">
@@ -249,7 +154,7 @@ Community: https://community.cryptoguard.com
                     onKeyDown={(e) => {
                       if (e.key === "Enter") {
                         const addr = heroAddress.trim() || "0x742d35Cc6634C0532925a3b844Bc9e7595f2bd3e"
-                        router.push(`/scanner?address=${encodeURIComponent(addr)}&chain=${heroChain}`)
+                        router.push(`/wallet-scan?address=${encodeURIComponent(addr)}&chain=${heroChain}`)
                       }
                     }}
                     placeholder="Enter any wallet address, tx hash, or ENS (e.g. 0x742d35...)"
@@ -272,7 +177,7 @@ Community: https://community.cryptoguard.com
                   <Button
                     onClick={() => {
                       const addr = heroAddress.trim() || "0x742d35Cc6634C0532925a3b844Bc9e7595f2bd3e"
-                      router.push(`/scanner?address=${encodeURIComponent(addr)}&chain=${heroChain}`)
+                      router.push(`/wallet-scan?address=${encodeURIComponent(addr)}&chain=${heroChain}`)
                     }}
                     className="flex-1 sm:flex-none h-11 px-5 rounded-xl bg-yellow-500 hover:bg-yellow-400 text-black font-bold text-xs shadow-[0_0_15px_#ffd70066]"
                   >
@@ -306,7 +211,7 @@ Community: https://community.cryptoguard.com
                     key={chip.label}
                     onClick={() => {
                       setHeroAddress(chip.addr)
-                      router.push(`/scanner?address=${encodeURIComponent(chip.addr)}&chain=${heroChain}`)
+                      router.push(`/wallet-scan?address=${encodeURIComponent(chip.addr)}&chain=${heroChain}`)
                     }}
                     className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-gray-300 hover:text-yellow-300 hover:border-yellow-500/40 hover:bg-yellow-500/10 transition-all font-mono"
                   >
@@ -421,120 +326,6 @@ Community: https://community.cryptoguard.com
                   className="w-full bg-blue-500/20 border border-blue-500/50 text-blue-300 hover:bg-blue-500/30"
                 >
                   Launch Scanner →
-                </Button>
-              </CardContent>
-            </Card>
-
-            {/* Quick Scan */}
-            <Card className="border-yellow-500/40 bg-black/60 backdrop-blur-sm hover:shadow-[0_0_40px_#ffd70033] transition-all">
-              <CardContent className="pt-6">
-                <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-yellow-500/20 to-yellow-600/10 border border-yellow-500/30 flex items-center justify-center mb-4">
-                  <Zap className="w-6 h-6 text-yellow-400" />
-                </div>
-                <h3 className="text-xl font-semibold text-yellow-300 mb-2">Quick Scan</h3>
-                <p className="text-sm text-gray-400 mb-4">
-                  Lightning-fast wallet risk assessment in under 10 seconds. Perfect for quick checks 
-                  and initial screening before deeper analysis.
-                </p>
-                <ul className="space-y-2 text-xs text-gray-500 mb-4">
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="w-3 h-3 text-green-400" />
-                    10-second instant risk scoring
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="w-3 h-3 text-green-400" />
-                    Multi-chain support (ETH, BSC, Polygon+)
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="w-3 h-3 text-green-400" />
-                    AI-powered pattern detection
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="w-3 h-3 text-green-400" />
-                    Basic fraud flag identification
-                  </li>
-                </ul>
-                <Button 
-                  onClick={() => router.push("/scanner")} 
-                  className="w-full bg-yellow-500 text-black hover:bg-yellow-400 font-semibold"
-                >
-                  Quick Scan →
-                </Button>
-              </CardContent>
-            </Card>
-
-            {/* Marketplace Risk */}
-            <Card className="border-yellow-500/40 bg-black/60 backdrop-blur-sm hover:shadow-[0_0_40px_#ffd70033] transition-all">
-              <CardContent className="pt-6">
-                <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-purple-500/20 to-purple-600/10 border border-purple-500/30 flex items-center justify-center mb-4">
-                  <Store className="w-6 h-6 text-purple-400" />
-                </div>
-                <h3 className="text-xl font-semibold text-yellow-300 mb-2">Marketplace Scanner</h3>
-                <p className="text-sm text-gray-400 mb-4">
-                  Analyze NFT marketplaces for fraud indicators, wash trading patterns, and safety features. 
-                  Essential for marketplace due diligence.
-                </p>
-                <ul className="space-y-2 text-xs text-gray-500 mb-4">
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="w-3 h-3 text-green-400" />
-                    Fraud metric analysis
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="w-3 h-3 text-green-400" />
-                    Wash trading detection
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="w-3 h-3 text-green-400" />
-                    Safety feature assessment
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="w-3 h-3 text-green-400" />
-                    Historical incident tracking
-                  </li>
-                </ul>
-                <Button 
-                  onClick={() => router.push("/marketplace-risk")} 
-                  className="w-full bg-purple-500/20 border border-purple-500/50 text-purple-300 hover:bg-purple-500/30"
-                >
-                  Scan Marketplace →
-                </Button>
-              </CardContent>
-            </Card>
-
-            {/* Protocol/Token Risk */}
-            <Card className="border-yellow-500/40 bg-black/60 backdrop-blur-sm hover:shadow-[0_0_40px_#ffd70033] transition-all">
-              <CardContent className="pt-6">
-                <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-red-500/20 to-red-600/10 border border-red-500/30 flex items-center justify-center mb-4">
-                  <AlertTriangle className="w-6 h-6 text-red-400" />
-                </div>
-                <h3 className="text-xl font-semibold text-yellow-300 mb-2">Protocol/Token Risk</h3>
-                <p className="text-sm text-gray-400 mb-4">
-                  Comprehensive security analysis for DeFi protocols and tokens. Check audit status, 
-                  smart contract vulnerabilities, and rug pull indicators.
-                </p>
-                <ul className="space-y-2 text-xs text-gray-500 mb-4">
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="w-3 h-3 text-green-400" />
-                    Audit rating & verification
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="w-3 h-3 text-green-400" />
-                    Smart contract vulnerability scan
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="w-3 h-3 text-green-400" />
-                    Rug pull risk assessment
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="w-3 h-3 text-green-400" />
-                    Liquidity & ownership analysis
-                  </li>
-                </ul>
-                <Button 
-                  onClick={() => router.push("/protocol-risk")} 
-                  className="w-full bg-red-500/20 border border-red-500/50 text-red-300 hover:bg-red-500/30"
-                >
-                  Check Protocol →
                 </Button>
               </CardContent>
             </Card>
@@ -662,210 +453,38 @@ Community: https://community.cryptoguard.com
                     </CardContent>
                   </Card>
 
-                  {/* Trust Timeline */}
-
-                <Card className="border-cyan-500/40 bg-black/60 backdrop-blur-sm hover:shadow-[0_0_40px_#06b6d433] transition-all group">
-                  <CardContent className="pt-6">
-                    <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-cyan-500/20 to-cyan-600/10 border border-cyan-500/30 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-                      <TrendingUp className="w-6 h-6 text-cyan-400" />
-                    </div>
-                    <h3 className="text-xl font-semibold text-cyan-300 mb-2">Trust Timeline</h3>
-                    <p className="text-sm text-gray-400 mb-4">
-                      Visualize how token/wallet risk evolves over time with animated timeline showing liquidity changes, 
-                      ownership shifts, and social hype spikes.
-                    </p>
-                    <ul className="space-y-2 text-xs text-gray-500 mb-4">
-                      <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-3 h-3 text-cyan-400" />
-                        Time-series anomaly detection
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-3 h-3 text-cyan-400" />
-                        AI-labeled risk change explanations
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-3 h-3 text-cyan-400" />
-                        Interactive event markers
-                      </li>
-                    </ul>
-                    <Button 
-                      onClick={() => router.push("/trust-timeline")} 
-                      className="w-full bg-cyan-500/20 border border-cyan-500/50 text-cyan-300 hover:bg-cyan-500/30"
-                    >
-                      View Timeline →
-                    </Button>
-                  </CardContent>
-                </Card>
-
-                {/* Delta Engine */}
-                <Card className="border-purple-500/40 bg-black/60 backdrop-blur-sm hover:shadow-[0_0_40px_#a855f733] transition-all group">
-                  <CardContent className="pt-6">
-                    <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-purple-500/20 to-purple-600/10 border border-purple-500/30 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-                      <Network className="w-6 h-6 text-purple-400" />
-                    </div>
-                    <h3 className="text-xl font-semibold text-purple-300 mb-2">AI Delta Engine</h3>
-                    <p className="text-sm text-gray-400 mb-4">
-                      Compare scan results between sessions to understand exactly what changed. 
-                      Floating delta cards show risk score changes with AI explanations.
-                    </p>
-                    <ul className="space-y-2 text-xs text-gray-500 mb-4">
-                      <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-3 h-3 text-purple-400" />
-                        Before/after comparison
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-3 h-3 text-purple-400" />
-                        Severity-coded changes
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-3 h-3 text-purple-400" />
-                        Evidence-backed deltas
-                      </li>
-                    </ul>
-                    <Button 
-                      onClick={() => router.push("/delta-engine")} 
-                      className="w-full bg-purple-500/20 border border-purple-500/50 text-purple-300 hover:bg-purple-500/30"
-                    >
-                      Compare Scans →
-                    </Button>
-                  </CardContent>
-                </Card>
-
-                {/* Behavior Heatmap */}
-                <Card className="border-orange-500/40 bg-black/60 backdrop-blur-sm hover:shadow-[0_0_40px_#f9731633] transition-all group">
-                  <CardContent className="pt-6">
-                    <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-orange-500/20 to-orange-600/10 border border-orange-500/30 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-                      <AlertTriangle className="w-6 h-6 text-orange-400" />
-                    </div>
-                    <h3 className="text-xl font-semibold text-orange-300 mb-2">Behavior Heatmap</h3>
-                    <p className="text-sm text-gray-400 mb-4">
-                      Visualize wallet activity patterns with interactive radar heatmap. 
-                      Detect coordinated dumps, wash trading loops, and sybil attacks.
-                    </p>
-                    <ul className="space-y-2 text-xs text-gray-500 mb-4">
-                      <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-3 h-3 text-orange-400" />
-                        Cluster visualization
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-3 h-3 text-orange-400" />
-                        Time-slider playback
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-3 h-3 text-orange-400" />
-                        Pattern detection AI
-                      </li>
-                    </ul>
-                    <Button 
-                      onClick={() => router.push("/behavior-heatmap")} 
-                      className="w-full bg-orange-500/20 border border-orange-500/50 text-orange-300 hover:bg-orange-500/30"
-                    >
-                      View Heatmap →
-                    </Button>
-                  </CardContent>
-                </Card>
-
-                {/* Pattern Matcher */}
-                <Card className="border-red-500/40 bg-black/60 backdrop-blur-sm hover:shadow-[0_0_40px_#ef444433] transition-all group">
-                  <CardContent className="pt-6">
-                    <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-red-500/20 to-red-600/10 border border-red-500/30 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-                      <Target className="w-6 h-6 text-red-400" />
-                    </div>
-                    <h3 className="text-xl font-semibold text-red-300 mb-2">AI Scam Pattern Matching</h3>
-                    <p className="text-sm text-gray-400 mb-4">
-                      Match current behavior against 500+ historical scam cases. 
-                      Get similarity scores with known rug pulls, honeypots, and pump & dumps.
-                    </p>
-                    <ul className="space-y-2 text-xs text-gray-500 mb-4">
-                      <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-3 h-3 text-red-400" />
-                        Historical case matching
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-3 h-3 text-red-400" />
-                        Cosine similarity scoring
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-3 h-3 text-red-400" />
-                        Feature vector analysis
-                      </li>
-                    </ul>
-                    <Button 
-                      onClick={() => router.push("/pattern-matching")} 
-                      className="w-full bg-red-500/20 border border-red-500/50 text-red-300 hover:bg-red-500/30"
-                    >
-                      Match Patterns →
-                    </Button>
-                  </CardContent>
-                </Card>
-
-                {/* Social Hype Detector */}
-                <Card className="border-pink-500/40 bg-black/60 backdrop-blur-sm hover:shadow-[0_0_40px_#ec489933] transition-all group">
-                  <CardContent className="pt-6">
-                    <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-pink-500/20 to-pink-600/10 border border-pink-500/30 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-                      <Sparkles className="w-6 h-6 text-pink-400" />
-                    </div>
-                    <h3 className="text-xl font-semibold text-pink-300 mb-2">Social Hype Detector</h3>
-                    <p className="text-sm text-gray-400 mb-4">
-                      Detect artificial social manipulation across Twitter, Telegram, and Discord. 
-                      Identify bot activity, fake followers, and coordinated campaigns.
-                    </p>
-                    <ul className="space-y-2 text-xs text-gray-500 mb-4">
-                      <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-3 h-3 text-pink-400" />
-                        Bot activity scoring
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-3 h-3 text-pink-400" />
-                        Organic vs artificial split
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-3 h-3 text-pink-400" />
-                        Influencer analysis
-                      </li>
-                    </ul>
-                    <Button 
-                      onClick={() => router.push("/social-hype")} 
-                      className="w-full bg-pink-500/20 border border-pink-500/50 text-pink-300 hover:bg-pink-500/30"
-                    >
-                      Detect Hype →
-                    </Button>
-                  </CardContent>
-                </Card>
-
-                {/* Contract Explainer */}
-                <Card className="border-emerald-500/40 bg-black/60 backdrop-blur-sm hover:shadow-[0_0_40px_#10b98133] transition-all group">
-                  <CardContent className="pt-6">
-                    <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-emerald-500/20 to-emerald-600/10 border border-emerald-500/30 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-                      <Shield className="w-6 h-6 text-emerald-400" />
-                    </div>
-                    <h3 className="text-xl font-semibold text-emerald-300 mb-2">Contract Explainer</h3>
-                    <p className="text-sm text-gray-400 mb-4">
-                      Translate dangerous contract logic into human-readable explanations. 
-                      Three modes: Beginner, Developer, and Investor perspectives.
-                    </p>
-                    <ul className="space-y-2 text-xs text-gray-500 mb-4">
-                      <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                        Plain language explanations
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                        Risk-highlighted clauses
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                        Code snippet analysis
-                      </li>
-                    </ul>
-                    <Button 
-                      onClick={() => router.push("/contract-explainer")} 
-                      className="w-full bg-emerald-500/20 border border-emerald-500/50 text-emerald-300 hover:bg-emerald-500/30"
-                    >
-                      Analyze Contract →
-                    </Button>
-                  </CardContent>
-                </Card>
+                  {/* Intelligence Hub */}
+                  <Card className="border-yellow-500/40 bg-black/60 backdrop-blur-sm hover:shadow-[0_0_40px_#ffd70033] transition-all group">
+                    <CardContent className="pt-6">
+                      <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-yellow-500/20 to-yellow-600/10 border border-yellow-500/30 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                        <Globe className="w-6 h-6 text-yellow-400" />
+                      </div>
+                      <h3 className="text-xl font-semibold text-yellow-300 mb-2">Intelligence Hub</h3>
+                      <p className="text-sm text-gray-400 mb-4">
+                        Live Bitcoin mempool telemetry, DeFi TVL rankings, DEX liquidity pools, and GoPlus contract audits.
+                      </p>
+                      <ul className="space-y-2 text-xs text-gray-500 mb-4">
+                        <li className="flex items-center gap-2">
+                          <CheckCircle2 className="w-3 h-3 text-yellow-400" />
+                          Live Mempool.space &amp; Blockstream feeds
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <CheckCircle2 className="w-3 h-3 text-yellow-400" />
+                          DeFiLlama &amp; DexScreener real-time data
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <CheckCircle2 className="w-3 h-3 text-yellow-400" />
+                          GoPlus token security auditing
+                        </li>
+                      </ul>
+                      <Button 
+                        onClick={() => router.push("/hub")} 
+                        className="w-full bg-yellow-500/20 border border-yellow-500/50 text-yellow-300 hover:bg-yellow-500/30"
+                      >
+                        Open Intel Hub →
+                      </Button>
+                    </CardContent>
+                  </Card>
               </div>
             </div>
           </div>
@@ -873,137 +492,6 @@ Community: https://community.cryptoguard.com
 
         {/* Social Proof Section */}
       <SocialProof />
-
-      {/* Downloads Section */}
-      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
-        <div className="text-center mb-6 sm:mb-8">
-          <h2 className="text-2xl sm:text-3xl lg:text-4xl font-bold bg-[linear-gradient(180deg,#fff7cc_0%,#ffd700_50%,#b58100_100%)] bg-clip-text text-transparent mb-2 sm:mb-3 px-4">
-            Download CryptoGuard
-          </h2>
-          <p className="text-sm sm:text-base text-gray-400 max-w-2xl mx-auto px-4">
-            Get CryptoGuard on all your devices. Available for desktop, mobile, and browser extensions.
-          </p>
-        </div>
-
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 max-w-5xl mx-auto">
-          {/* Desktop */}
-          <Card className="border-yellow-500/40 bg-black/60 backdrop-blur-sm hover:border-yellow-500/60 transition-all hover:shadow-[0_0_40px_#ffd70022] cursor-pointer active:scale-95" onClick={() => router.push("/downloads")}>
-            <CardContent className="pt-5 sm:pt-6 text-center px-4">
-              <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-yellow-500/10 flex items-center justify-center mx-auto mb-3 sm:mb-4">
-                <Monitor className="w-6 h-6 sm:w-8 sm:h-8 text-yellow-400" />
-              </div>
-              <h3 className="text-lg sm:text-xl font-semibold text-yellow-300 mb-1 sm:mb-2">Desktop Apps</h3>
-              <p className="text-xs sm:text-sm text-gray-400 mb-3 sm:mb-4">
-                Windows, macOS, and Linux
-              </p>
-              <div className="flex items-center justify-center gap-2 text-[10px] sm:text-xs text-gray-500 mb-3 sm:mb-4">
-                <span>v2.5.0</span>
-                <span>•</span>
-                <span>24K+ Downloads</span>
-              </div>
-              <Button 
-                variant="outline"
-                className="w-full text-xs sm:text-sm border-yellow-500/50 text-yellow-300 hover:bg-yellow-500/20"
-                disabled={downloading === "desktop"}
-                onClick={(e) => handleDownload("desktop", e)}
-              >
-                {downloading === "desktop" ? (
-                  <>
-                    <Download className="w-3 h-3 sm:w-4 sm:h-4 mr-2 animate-bounce" />
-                    Downloading...
-                  </>
-                ) : (
-                  <>
-                    <Download className="w-3 h-3 sm:w-4 sm:h-4 mr-2" />
-                    Download
-                  </>
-                )}
-              </Button>
-            </CardContent>
-          </Card>
-
-          {/* Mobile */}
-          <Card className="border-yellow-500/40 bg-black/60 backdrop-blur-sm hover:border-yellow-500/60 transition-all hover:shadow-[0_0_40px_#ffd70022] cursor-pointer ring-2 ring-yellow-500/30 active:scale-95" onClick={() => router.push("/downloads")}>
-            <CardContent className="pt-5 sm:pt-6 text-center px-4">
-              <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-yellow-500/10 flex items-center justify-center mx-auto mb-3 sm:mb-4">
-                <Smartphone className="w-6 h-6 sm:w-8 sm:h-8 text-yellow-400" />
-              </div>
-              <h3 className="text-lg sm:text-xl font-semibold text-yellow-300 mb-1 sm:mb-2">Mobile Apps</h3>
-              <p className="text-xs sm:text-sm text-gray-400 mb-3 sm:mb-4">
-                iOS and Android
-              </p>
-              <div className="flex items-center justify-center gap-2 text-[10px] sm:text-xs text-gray-500 mb-3 sm:mb-4">
-                <span>v1.8.2</span>
-                <span>•</span>
-                <span>108K+ Downloads</span>
-              </div>
-              <Button 
-                className="w-full text-xs sm:text-sm bg-yellow-500 text-black font-semibold hover:bg-yellow-400 shadow-[0_0_24px_#ffd70066]"
-                disabled={downloading === "mobile-ios"}
-                onClick={(e) => handleDownload("mobile-ios", e)}
-              >
-                {downloading === "mobile-ios" ? (
-                  <>
-                    <Download className="w-3 h-3 sm:w-4 sm:h-4 mr-2 animate-bounce" />
-                    Opening...
-                  </>
-                ) : (
-                  <>
-                    <Download className="w-3 h-3 sm:w-4 sm:h-4 mr-2" />
-                    Download
-                  </>
-                )}
-              </Button>
-            </CardContent>
-          </Card>
-
-          {/* Browser Extension */}
-          <Card className="border-yellow-500/40 bg-black/60 backdrop-blur-sm hover:border-yellow-500/60 transition-all hover:shadow-[0_0_40px_#ffd70022] cursor-pointer active:scale-95 sm:col-span-2 lg:col-span-1" onClick={() => router.push("/downloads")}>
-            <CardContent className="pt-5 sm:pt-6 text-center px-4">
-              <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-yellow-500/10 flex items-center justify-center mx-auto mb-3 sm:mb-4">
-                <Chrome className="w-6 h-6 sm:w-8 sm:h-8 text-yellow-400" />
-              </div>
-              <h3 className="text-lg sm:text-xl font-semibold text-yellow-300 mb-1 sm:mb-2">Browser Extension</h3>
-              <p className="text-xs sm:text-sm text-gray-400 mb-3 sm:mb-4">
-                Chrome, Firefox, Edge, Brave
-              </p>
-              <div className="flex items-center justify-center gap-2 text-[10px] sm:text-xs text-gray-500 mb-3 sm:mb-4">
-                <span>v3.1.4</span>
-                <span>•</span>
-                <span>162K+ Downloads</span>
-              </div>
-              <Button 
-                variant="outline"
-                className="w-full text-xs sm:text-sm border-yellow-500/50 text-yellow-300 hover:bg-yellow-500/20"
-                disabled={downloading === "extension"}
-                onClick={(e) => handleDownload("extension", e)}
-              >
-                {downloading === "extension" ? (
-                  <>
-                    <Download className="w-3 h-3 sm:w-4 sm:h-4 mr-2 animate-bounce" />
-                    Opening...
-                  </>
-                ) : (
-                  <>
-                    <Download className="w-3 h-3 sm:w-4 sm:h-4 mr-2" />
-                    Install
-                  </>
-                )}
-              </Button>
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="text-center mt-6 sm:mt-8 px-4">
-          <Button
-            onClick={() => router.push("/downloads")}
-            className="w-full sm:w-auto text-xs sm:text-sm bg-yellow-500/20 border border-yellow-500/50 text-yellow-300 hover:bg-yellow-500/30 font-semibold"
-          >
-            View All Downloads & Developer Tools
-            <ArrowRight className="w-3 h-3 sm:w-4 sm:h-4 ml-2" />
-          </Button>
-        </div>
-      </section>
 
       {/* Pricing Section */}
       <PricingSection />

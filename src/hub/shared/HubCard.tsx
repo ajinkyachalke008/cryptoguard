@@ -22,7 +22,7 @@ export const HubCard: React.FC<HubCardProps> = ({ title, icon, children, classNa
     <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      className={`relative p-6 rounded-2xl bg-black/60 border border-gold/10 backdrop-blur-3xl overflow-hidden group transition-all duration-500 ${glow ? 'hover:border-gold/40 shadow-[0_0_20px_-10px_rgba(255,215,0,0.1)] hover:shadow-[0_0_30px_-5px_rgba(255,215,0,0.2)]' : ''} ${className}`}
+      className={`relative p-6 ${dataSource ? 'pb-12' : ''} rounded-2xl bg-black/60 border border-gold/10 backdrop-blur-3xl overflow-hidden group transition-all duration-500 ${glow ? 'hover:border-gold/40 shadow-[0_0_20px_-10px_rgba(255,215,0,0.1)] hover:shadow-[0_0_30px_-5px_rgba(255,215,0,0.2)]' : ''} ${className}`}
     >
       {/* Scanning effect */}
       <div className="absolute inset-0 pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-1000">
